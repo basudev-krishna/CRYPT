@@ -28,6 +28,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin', label: 'Overview', icon: 'console' },
   { href: '/admin/approvals', label: 'Sign-up approvals', icon: 'approvals' },
   { href: '/admin/users', label: 'Users', icon: 'users' },
+  { href: '/admin/network', label: 'Network', icon: 'matching' },
   { href: '/admin/referrals', label: 'Referrals', icon: 'referrals' },
   { href: '/admin/rewards', label: 'Reward treasury', icon: 'rewardTreasury' },
   { href: '/admin/returns', label: 'Daily returns', icon: 'returns' },

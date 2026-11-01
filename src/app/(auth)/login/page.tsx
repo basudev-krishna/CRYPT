@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Card, Notice } from '@/components/ui/primitives';
 import { LoginForm } from '@/components/app/auth-forms';
+import { authLinkQuery } from '@/lib/auth-links';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const { notice } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ notice?: string; ref?: string; email?: string }> }) {
+  const { notice, ref, email } = await searchParams;
   return (
     <Card className="p-6 sm:p-8">
       <h1 className="text-2xl font-semibold tracking-tight">Sign in to EliteWhale</h1>
@@ -31,7 +32,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <Link href="/forgot-password" className="text-fg-muted hover:text-fg">Forgot password?</Link>
       </div>
       <p className="mt-6 text-center text-sm text-fg-muted">
-        Don&apos;t have an account? <Link href="/register" className="font-medium text-accent hover:underline">Register now</Link>
+        Don&apos;t have an account? <Link href={`/register${authLinkQuery({ new: true, ref, email })}`} className="font-medium text-accent hover:underline">Register now</Link>
       </p>
     </Card>
   );

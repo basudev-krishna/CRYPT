@@ -13,6 +13,7 @@
  */
 import { many, maybeOne, one, type Db } from '../db-core';
 import { recordAudit, raiseRiskEvent, type Actor } from '../ops';
+import { parseBase } from '@/lib/money';
 
 export class NetworkError extends Error {
   override name = 'NetworkError';
@@ -311,4 +312,109 @@ export async function networkHistory(db: Db, userId: string) {
      order by at desc limit 50`,
     [userId],
   );
+}
+
+// -----------------------------------------------------------------------------
+// Whole-network view (admin)
+// -----------------------------------------------------------------------------
+export interface NetworkMember {
+  userId: string;
+  memberCode: string;
+  name: string | null;
+  username: string | null;
+  isAdmin: boolean;
+  parentUserId: string | null;
+  side: Side | null;
+  sponsorCode: string | null;
+  /** What the member's total shows, in 18-dp fixed point: platform cash plus money the admin holds for them. */
+  totalFixed: bigint;
+}
+
+export interface NetworkNode extends NetworkMember {
+  left: NetworkNode[];
+  right: NetworkNode[];
+  /** Members in each side's whole team. */
+  leftCount: number;
+  rightCount: number;
+  /** Sum of the whole team's totals below this member (18-dp fixed). */
+  teamTotalFixed: bigint;
+  /** Levels below this member (0 for a leaf). */
+  height: number;
+}
+
+/**
+ * Every member as a forest: one tree per member without a position (the
+ * administrators, and anyone not yet placed), administrators first. Pure, so
+ * it is unit tested; a cycle cannot occur (the database refuses loops), but a
+ * node is still visited only once.
+ */
+export function buildNetwork(members: NetworkMember[]): NetworkNode[] {
+  const byParent = new Map<string, NetworkMember[]>();
+  const ids = new Set(members.map((m) => m.userId));
+  for (const m of members) if (m.parentUserId && ids.has(m.parentUserId)) byParent.set(m.parentUserId, [...(byParent.get(m.parentUserId) ?? []), m]);
+  const seen = new Set<string>();
+  const make = (m: NetworkMember): NetworkNode => {
+    seen.add(m.userId);
+    const kids = (byParent.get(m.userId) ?? []).filter((k) => !seen.has(k.userId)).sort((a, b) => a.memberCode.localeCompare(b.memberCode));
+    const left = kids.filter((k) => k.side === 'left').map(make);
+    const right = kids.filter((k) => k.side === 'right').map(make);
+    const size = (ns: NetworkNode[]) => ns.reduce((n, k) => n + 1 + k.leftCount + k.rightCount, 0);
+    const sum = (ns: NetworkNode[]) => ns.reduce((s, k) => s + k.totalFixed + k.teamTotalFixed, 0n);
+    return {
+      ...m,
+      left,
+      right,
+      leftCount: size(left),
+      rightCount: size(right),
+      teamTotalFixed: sum(left) + sum(right),
+      height: Math.max(0, ...[...left, ...right].map((k) => k.height + 1)),
+    };
+  };
+  const roots = members
+    .filter((m) => !m.parentUserId || !ids.has(m.parentUserId))
+    .sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin) || a.memberCode.localeCompare(b.memberCode));
+  return roots.map(make);
+}
+
+/** All members with their position, sponsor and total, for the admin network view. */
+export async function networkMembers(db: Db): Promise<NetworkMember[]> {
+  const rows = await many<{
+    user_id: string;
+    member_code: string;
+    display_name: string | null;
+    username: string | null;
+    is_admin: boolean;
+    parent_user_id: string | null;
+    side: Side | null;
+    sponsor_code: string | null;
+    total_fixed: string;
+  }>(
+    db,
+    `select p.user_id, p.member_code, p.display_name, p.username,
+            exists (select 1 from public.staff_roles r where r.user_id = p.user_id and r.role = 'admin') as is_admin,
+            b.parent_user_id, b.side, s.member_code as sponsor_code,
+            (coalesce((select sum(bal.balance * (10::numeric ^ (18 - t.decimals)))
+                         from public.ledger_accounts a join public.account_balances bal on bal.account_id = a.id
+                         join public.supported_tokens t on t.id = a.token_id
+                        where a.user_id = p.user_id and a.purpose = 'user_cash'), 0)
+             + coalesce((select sum(o.amount_micro) * (10::numeric ^ 12)
+                           from public.offchain_holders h join public.offchain_entries o on o.holder_id = h.id
+                          where h.user_id = p.user_id), 0))::numeric(78,0)::text as total_fixed
+       from public.user_profiles p
+       left join public.binary_placements b on b.user_id = p.user_id
+       left join public.user_profiles s on s.user_id = p.sponsor_user_id
+      order by p.member_code
+      limit 20000`,
+  );
+  return rows.map((r) => ({
+    userId: r.user_id,
+    memberCode: r.member_code,
+    name: r.display_name,
+    username: r.username,
+    isAdmin: r.is_admin,
+    parentUserId: r.parent_user_id,
+    side: r.side,
+    sponsorCode: r.sponsor_code,
+    totalFixed: parseBase(r.total_fixed),
+  }));
 }

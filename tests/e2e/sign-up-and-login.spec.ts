@@ -48,14 +48,16 @@ test('a referral link pre-fills the referral id and links the new member to the 
 
   // An unknown id is refused before any account is created.
   const stranger = `${randomUUID().slice(0, 8)}@e2e.test.local`;
-  await page.goto('/register?ref=EW-999999');
+  await page.goto('/register?new=1&ref=EW-999999');
   await fillRegister(page, stranger);
   await expect(page.getByRole('alert').filter({ hasText: 'That referral id was not found.' }).first()).toBeVisible();
   expect((await db.query('select 1 from auth.users where email = $1', [stranger])).rowCount).toBe(0);
 
-  // Following the real link: the id is pre-filled, and the new profile is permanently linked to the sponsor.
+  // Following the real link: sign-in comes first, then Register now opens the form with the id pre-filled.
   const email = `${randomUUID().slice(0, 8)}@e2e.test.local`;
   await page.goto(link);
+  await expect(page).toHaveURL((u) => u.pathname === '/login' && u.searchParams.get('ref') === code);
+  await page.getByRole('link', { name: 'Register now' }).click();
   await expect(page.getByLabel('Referral id')).toHaveValue(code);
   await expect(page.getByText('Choose Your Team Position')).toBeVisible();
   await fillRegister(page, email, 'left');
@@ -70,7 +72,7 @@ test('a referral link pre-fills the referral id and links the new member to the 
 
 test('sign-up needs email verification, and no admin approval, before the app opens', async ({ page }) => {
   const email = `${randomUUID().slice(0, 8)}@e2e.test.local`;
-  await page.goto(`/register?email=${encodeURIComponent(email)}`);
+  await page.goto(`/register?new=1&email=${encodeURIComponent(email)}`);
   await expect(page.getByLabel('Email')).toHaveValue(email);
   await fillRegister(page, email);
   await expect(page.getByText('Check your inbox')).toBeVisible({ timeout: 30_000 });
@@ -93,7 +95,7 @@ test('sign-up needs email verification, and no admin approval, before the app op
 
 test('new members can sign in with their username', async ({ page }) => {
   const email = `${randomUUID().slice(0, 8)}@e2e.test.local`;
-  await page.goto('/register');
+  await page.goto('/register?new=1');
   await fillRegister(page, email);
   await expect(page.getByText('Check your inbox')).toBeVisible({ timeout: 30_000 });
   await db.query('update auth.users set email_confirmed_at = now() where email = $1', [email]);
@@ -106,7 +108,7 @@ test('new members can sign in with their username', async ({ page }) => {
 
 test('a rejected sign-up sees the not-approved page', async ({ page }) => {
   const email = `${randomUUID().slice(0, 8)}@e2e.test.local`;
-  await page.goto('/register');
+  await page.goto('/register?new=1');
   await fillRegister(page, email);
   await expect(page.getByText('Check your inbox')).toBeVisible({ timeout: 30_000 });
   await db.query('update auth.users set email_confirmed_at = now() where email = $1', [email]);
