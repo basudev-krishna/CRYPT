@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { capOfflineDeposits } from '../../src/server/returns/enroll';
 import {
   accrualStartDate,
   addDays,
@@ -122,5 +123,22 @@ describe('settlement and coverage', () => {
     expect(runwayDays(1000n, 100n, 30n)).toBe(30n);
     expect(runwayDays(50n, 100n, 30n)).toBe(0n);
     expect(runwayDays(1000n, 0n, 0n)).toBeNull();
+  });
+});
+
+describe('capOfflineDeposits (balance edits enrolled up to the net deposit)', () => {
+  const e = (id: string, amount: bigint, enrolled: bigint | null = null) => ({ id, amount, enrolled });
+
+  it('enrols each raising edit, oldest first', () => {
+    expect(capOfflineDeposits([e('1', 100n), e('2', 50n)])).toEqual([{ id: '1', amount: 100n }, { id: '2', amount: 50n }]);
+  });
+
+  it('a later lower edit caps what is enrolled (mistake 1000, corrected to 100)', () => {
+    expect(capOfflineDeposits([e('1', 1000n), e('2', -900n)])).toEqual([{ id: '1', amount: 100n }]);
+  });
+
+  it('never enrols decreases, or more than is left after earlier enrolments', () => {
+    expect(capOfflineDeposits([e('1', 300n, 300n), e('2', -100n), e('3', 200n)])).toEqual([{ id: '3', amount: 100n }]);
+    expect(capOfflineDeposits([e('1', 300n, 300n), e('2', -300n), e('3', -50n)])).toEqual([]);
   });
 });

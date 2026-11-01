@@ -28,6 +28,7 @@ import {
 import { postOfflinePayment, recordOfflinePayment, recordOfflineSubscription, requestOfflineRedemption } from '../../src/server/returns/offline';
 import { memberReturns } from '../../src/server/returns/service';
 import { enrollDeposits } from '../../src/server/returns/enroll';
+import { createAdjustment, postAdjustment, reverseAdjustment } from '../../src/server/adjustments/manual';
 import { addFundingWallet, recordFundingReceipts, removeFundingWallet } from '../../src/server/returns/funding';
 import { simNetwork } from '../helpers/db';
 
@@ -559,6 +560,49 @@ describe('automatic enrolment of deposits', () => {
     expect(await balanceOf('plan_principal', tokenId, member)).toBe(0n); // offline principal stays off the ledger
     expect(await accrue(offline.id, new Date())).toBe(1);
     expect(await balanceOf('return_accrued', tokenId, member)).toBe(usdt('6.6'));
+  });
+
+  it('enrols deposits the admin recorded to the available balance, but not reversed ones or other credits', async () => {
+    await autoPlan();
+    const member = await createUser();
+    // Operator float topped up from a group-wallet receipt.
+    const depositId = await receipt('1000', REVENUE_SENDER);
+    const top = await withTransaction(web, (db) => createAllocation(db, { depositId, kind: 'operator_float', reason: 'Operator float top-up', lines: [], staffUserId: adminId, actor: actor() }));
+    expect(await withTransaction(worker, (db) => postAllocation(db, top.id, service))).toBe('posted');
+
+    const credit = async (amount: string) => {
+      const a = await withTransaction(web, (db) => createAdjustment(db, { userId: member, tokenId, direction: 'credit', amount, reason: 'Deposit received by the administrator', staffUserId: adminId, actor: actor() }));
+      expect(await withTransaction(worker, (db) => postAdjustment(db, a.id, service))).toBe('posted');
+      return a.id;
+    };
+    await credit('300');
+    const mistaken = await credit('200');
+    const rev = await withTransaction(web, (db) => reverseAdjustment(db, { adjustmentId: mistaken, reason: 'Recorded for the wrong member', staffUserId: adminId, actor: actor() }));
+    expect(await withTransaction(worker, (db) => postAdjustment(db, rev.id, service))).toBe('posted');
+
+    expect(await enroll()).toBe(1); // the 300 only: the reversed 200 is not a deposit
+    const sub = await one<{ principal_base: string; funding: string }>(admin, 'select principal_base::text, funding from public.plan_subscriptions where user_id = $1', [member]);
+    expect(sub).toMatchObject({ funding: 'platform', principal_base: usdt('300').toString() });
+    expect(await enroll()).toBe(0);
+  });
+
+  it('enrols a balance edit that raised the off-platform balance, and the total does not count it twice', async () => {
+    await autoPlan();
+    const member = await createUser();
+    const holder = await one<{ id: string }>(admin, 'insert into public.offchain_holders (name, user_id, created_by, linked_by, linked_at) values ($1, $2, $3, $3, now()) returning id', ['Member', member, adminId]);
+    const entry = (kind: string, micro: string, key: string) =>
+      admin.query('insert into public.offchain_entries (holder_id, kind, amount_micro, occurred_on, reason, idempotency_key, created_by) values ($1, $2, $3, $4, $5, $6, $7)', [
+        holder.id, kind, micro, yesterday(), 'Balance changed by the administrator', key, adminId,
+      ]);
+    await entry('adjustment', '400000000', 'test-edit-up');
+    await entry('adjustment', '-50000000', 'test-edit-down'); // a later lower edit caps the principal
+    expect(await enroll()).toBe(1);
+    const sub = await one<{ id: string; principal_base: string }>(admin, "select id, principal_base::text from public.plan_subscriptions where user_id = $1 and funding = 'offline'", [member]);
+    expect(sub.principal_base).toBe(usdt('350').toString());
+    expect(await open(sub.id)).toBe('posted');
+    const t = (await memberReturns(admin, member)).totals[0]!;
+    expect(BigInt(t.offline_principal)).toBe(usdt('350'));
+    expect(BigInt(t.offline_unheld)).toBe(0n); // already in the off-platform balance the dashboard adds
   });
 
   it('never enrols more than the member still has, and allows one automatic plan per token', async () => {

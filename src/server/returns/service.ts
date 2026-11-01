@@ -764,13 +764,17 @@ export async function memberReturns(db: Db, userId: string) {
         where a.user_id = $1 order by a.accrual_date desc, a.id desc limit 120`,
       [userId],
     ),
-    many<{ token_id: number; symbol: string; decimals: number; principal: string; offline_principal: string; accrued: string; payable: string; settled: string; paid_offline: string; daily: string }>(
+    many<{ token_id: number; symbol: string; decimals: number; principal: string; offline_principal: string; offline_unheld: string; accrued: string; payable: string; settled: string; paid_offline: string; daily: string }>(
       db,
       `select t.id as token_id, t.symbol, t.decimals,
               coalesce((select sum(b.balance) from public.ledger_accounts a join public.account_balances b on b.account_id = a.id
                          where a.user_id = $1 and a.token_id = t.id and a.purpose = 'plan_principal'), 0)::text as principal,
               coalesce((select sum(s.principal_base) from public.plan_subscriptions s
                          where s.user_id = $1 and s.token_id = t.id and s.funding = 'offline' and s.status in ('active', 'redeem_requested')), 0)::text as offline_principal,
+              -- Offline principal not already in the member's off-platform balance (enrolled from it), so totals don't count it twice.
+              coalesce((select sum(s.principal_base) from public.plan_subscriptions s
+                         where s.user_id = $1 and s.token_id = t.id and s.funding = 'offline' and s.status in ('active', 'redeem_requested')
+                           and s.source_offchain_entry_id is null), 0)::text as offline_unheld,
               coalesce((select sum(b.balance) from public.ledger_accounts a join public.account_balances b on b.account_id = a.id
                          where a.user_id = $1 and a.token_id = t.id and a.purpose = 'return_accrued'), 0)::text as accrued,
               coalesce((select sum(b.balance) from public.ledger_accounts a join public.account_balances b on b.account_id = a.id

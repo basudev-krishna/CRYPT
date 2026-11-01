@@ -51,8 +51,9 @@ export default async function DashboardPage() {
   const held = offPlatform && offPlatform.balance > 0n ? microToBase(offPlatform.balance, dec) : 0n;
   // Daily-return plans: principal (on the platform or handed over offline) and returns the company owes.
   // Both count in the total; neither is withdrawable here until returns are credited to available.
+  // Offline principal enrolled from the off-platform balance is already in `held`, so only the rest is added.
   const rt = returns.totals.find((t) => Number(t.token_id) === d.token?.id) ?? returns.totals[0];
-  const planPrincipal = rt ? BigInt(rt.principal) + BigInt(rt.offline_principal) : 0n;
+  const planPrincipal = rt ? BigInt(rt.principal) + BigInt(rt.offline_unheld) : 0n;
   const returnsOwed = rt ? BigInt(rt.accrued) + BigInt(rt.payable) : 0n;
   const total = d.totalAccountValue + held + planPrincipal + returnsOwed;
   // Recent activity: ledger entries plus what the administrator recorded for them, newest first.

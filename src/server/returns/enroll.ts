@@ -3,11 +3,13 @@
  * (see docs/daily-returns.md). Runs in the worker before accrual, so existing
  * deposits are enrolled when the plan is activated and new ones as they land.
  *
- *   on-platform: each user_cash credit from a deposit (deposit_credit, or an
- *     admin assignment/distribution of a group-wallet receipt) that is not
- *     reversed and not money moved on-platform from an offline contribution
+ *   on-platform: each user_cash credit from a deposit (deposit_credit, an
+ *     admin assignment/distribution of a group-wallet receipt, or a deposit the
+ *     admin recorded to the available balance from the operator float) that is
+ *     not reversed and not money moved on-platform from an offline contribution
  *     (that one is already enrolled as offline);
- *   offline: each off-platform contribution of a linked member, not reversed.
+ *   offline: each off-platform contribution of a linked member, or balance
+ *     edit that raised it (the member sees both as deposits), not reversed.
  *
  * Each source is enrolled once (unique source columns). An on-platform
  * enrolment never exceeds the member's available cash less what is already
@@ -34,6 +36,72 @@ async function autoPlans(db: Db): Promise<AutoPlan[]> {
 
 const key = (kind: string, id: string) => `auto-${kind}-${id.padStart(12, '0')}`;
 
+export interface OfflineDeposit {
+  id: string;
+  user_id: string;
+  /** Micro-USDT to enrol: the entry's amount, capped so a member's enrolments never exceed their net deposits. */
+  amount: bigint;
+  occurred_on: string;
+  created_by: string;
+  reason: string;
+}
+
+/**
+ * Off-platform deposits not yet enrolled. The admin records most of them by
+ * editing the member's total, so one mistaken edit can be followed by a lower
+ * one: each raising entry is enrolled oldest first, but only up to the
+ * member's net deposits (contributions and balance edits, reversed ones left
+ * out) less what is already enrolled. Pure, so the cap is unit-tested.
+ */
+export function capOfflineDeposits(
+  entries: { id: string; amount: bigint; enrolled: bigint | null }[],
+): { id: string; amount: bigint }[] {
+  const net = entries.reduce((s, e) => s + e.amount, 0n);
+  let used = entries.reduce((s, e) => s + (e.enrolled ?? 0n), 0n);
+  const out: { id: string; amount: bigint }[] = [];
+  for (const e of entries) {
+    if (e.enrolled !== null || e.amount <= 0n) continue;
+    const room = net - used;
+    if (room <= 0n) break;
+    const amount = e.amount < room ? e.amount : room;
+    out.push({ id: e.id, amount });
+    used += amount;
+  }
+  return out;
+}
+
+async function offlineDepositsToEnroll(db: Db, limit: number): Promise<OfflineDeposit[]> {
+  const rows = await many<{ id: string; user_id: string; amount_micro: string; occurred_on: string; created_by: string; reason: string; enrolled_micro: string | null }>(
+    db,
+    `select e.id, h.user_id, e.amount_micro::text, to_char(e.occurred_on, 'YYYY-MM-DD') as occurred_on, e.created_by, e.reason,
+            -- Principal already enrolled from this entry, in micro-USDT (any status: the source is used once).
+            (select div(s.principal_base, 10::numeric ^ (t.decimals - 6))::text from public.plan_subscriptions s join public.supported_tokens t on t.id = s.token_id
+              where s.source_offchain_entry_id = e.id) as enrolled_micro
+       from public.offchain_entries e
+       join public.offchain_holders h on h.id = e.holder_id
+       join public.user_profiles u on u.user_id = h.user_id and u.account_status = 'active'
+      where e.kind in ('contribution', 'adjustment')
+        and not exists (select 1 from public.offchain_entries r where r.reverses_entry_id = e.id)
+        and exists (select 1 from public.offchain_entries p
+                     where p.holder_id = h.id and p.kind in ('contribution', 'adjustment') and p.amount_micro > 0
+                       and not exists (select 1 from public.offchain_entries r where r.reverses_entry_id = p.id)
+                       and not exists (select 1 from public.plan_subscriptions s where s.source_offchain_entry_id = p.id))
+      order by h.id, e.occurred_on, e.id`,
+  );
+  const byMember = new Map<string, typeof rows>();
+  for (const r of rows) byMember.set(r.user_id, [...(byMember.get(r.user_id) ?? []), r]);
+  const out: OfflineDeposit[] = [];
+  for (const entries of byMember.values()) {
+    const capped = capOfflineDeposits(entries.map((e) => ({ id: e.id, amount: parseBase(e.amount_micro), enrolled: e.enrolled_micro === null ? null : parseBase(e.enrolled_micro) })));
+    for (const c of capped) {
+      const e = entries.find((x) => x.id === c.id)!;
+      out.push({ id: e.id, user_id: e.user_id, amount: c.amount, occurred_on: e.occurred_on, created_by: e.created_by, reason: e.reason });
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 export async function enrollDeposits(db: Db, actor: Actor, limit = 200): Promise<number> {
   let enrolled = 0;
   for (const plan of await autoPlans(db)) {
@@ -47,7 +115,14 @@ export async function enrollDeposits(db: Db, actor: Actor, limit = 200): Promise
          join public.ledger_accounts a on a.id = l.account_id and a.purpose = 'user_cash'
          join public.journal_entries e on e.id = l.entry_id
          join public.user_profiles u on u.user_id = a.user_id and u.account_status = 'active'
-        where l.direction = 'C' and l.token_id = $1 and e.event_type in ('deposit_credit', 'deposit_allocated')
+        where l.direction = 'C' and l.token_id = $1
+          and (e.event_type in ('deposit_credit', 'deposit_allocated')
+               -- A deposit the admin recorded to the available balance (operator-float credit):
+               -- not a reversal adjustment, and not itself reversed by a later one.
+               or (e.event_type = 'manual_adjustment'
+                   and exists (select 1 from public.manual_adjustments m
+                                where m.entry_id = e.id and m.direction = 'credit' and m.reverses_adjustment_id is null
+                                  and not exists (select 1 from public.manual_adjustments x where x.reverses_adjustment_id = m.id and x.status in ('pending', 'posted')))))
           and not exists (select 1 from public.journal_entries r where r.reverses_entry_id = e.id)
           and not exists (select 1 from public.plan_subscriptions s where s.source_line_id = l.id)
           and not (e.source_type = 'allocation'
@@ -77,20 +152,9 @@ export async function enrollDeposits(db: Db, actor: Actor, limit = 200): Promise
     }
 
     const token = await getToken(db, tokenId);
-    const contributions = await many<{ id: string; user_id: string; amount_micro: string; occurred_on: string; created_by: string; reason: string }>(
-      db,
-      `select e.id, h.user_id, e.amount_micro::text, to_char(e.occurred_on, 'YYYY-MM-DD') as occurred_on, e.created_by, e.reason
-         from public.offchain_entries e
-         join public.offchain_holders h on h.id = e.holder_id
-         join public.user_profiles u on u.user_id = h.user_id and u.account_status = 'active'
-        where e.kind = 'contribution'
-          and not exists (select 1 from public.offchain_entries r where r.reverses_entry_id = e.id)
-          and not exists (select 1 from public.plan_subscriptions s where s.source_offchain_entry_id = e.id)
-        order by e.id limit $1`,
-      [limit],
-    );
+    const contributions = await offlineDepositsToEnroll(db, limit);
     for (const c of contributions) {
-      const amount = microToBase(parseBase(c.amount_micro), token.decimals);
+      const amount = microToBase(c.amount, token.decimals);
       if (amount < min) continue;
       const row = await maybeOne<{ id: string }>(
         db,
