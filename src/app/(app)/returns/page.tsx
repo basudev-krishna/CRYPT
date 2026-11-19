@@ -57,7 +57,6 @@ export default async function ReturnsPage() {
           sub={t && BigInt(t.offline_principal) > 0n ? `Includes ${fmt(t.offline_principal, Number(t.decimals))} handed to the team offline` : undefined}
         />
         <Stat label="Daily return" value={t ? <Money value={t.daily} decimals={Number(t.decimals)} symbol={t.symbol} maxFraction={4} /> : '—'} sub="Accrued each UTC day" />
-        <Stat label="Accrued" value={t ? <Money value={t.accrued} decimals={Number(t.decimals)} symbol={t.symbol} /> : '—'} sub="Not yet due" />
         <Stat label="Due" value={t ? <Money value={t.payable} decimals={Number(t.decimals)} symbol={t.symbol} /> : '—'} sub="Waiting to be paid" />
         <Stat label="Credited" value={t ? <Money value={t.settled} decimals={Number(t.decimals)} symbol={t.symbol} /> : '—'} sub="Added to your available balance" />
         <Stat label="Paid offline" value={t ? <Money value={t.paid_offline} decimals={Number(t.decimals)} symbol={t.symbol} /> : '—'} sub="Paid to you by the team, outside the platform" />
@@ -92,7 +91,6 @@ export default async function ReturnsPage() {
                   {(
                     [
                       ['Daily rate', `${ppmToPercent(p.daily_rate_ppm)}% of principal`],
-                      ['Minimum', `${fmt(p.min_principal_base, Number(p.decimals))} ${p.symbol}`],
                       ['Term', p.term_days ? `${p.term_days} days` : 'No fixed term'],
                       ['Due', p.payable_after_days === 0 ? 'Day after it is earned' : `${p.payable_after_days} days after it is earned`],
                       ['Principal lock', `${p.principal_lock_days} days`],
@@ -161,7 +159,7 @@ export default async function ReturnsPage() {
               <Td><Money value={a.amount_base} decimals={Number(a.decimals)} symbol={a.symbol} maxFraction={6} /></Td>
               <Td className="text-fg-muted">{a.payable_on}</Td>
               <Td>
-                {a.paid_offline ? <Badge tone="success">Paid offline by the team</Badge> : <Badge tone={ACCRUAL_STATUS[a.status].tone}>{ACCRUAL_STATUS[a.status].label}</Badge>}
+                {a.paid_offline ? <Badge tone="success">Paid by team</Badge> : <Badge tone={ACCRUAL_STATUS[a.status].tone}>{ACCRUAL_STATUS[a.status].label}</Badge>}
               </Td>
               <Td className="text-fg-muted">{a.settled_at ? dateTime(a.settled_at) : '—'}</Td>
             </tr>
