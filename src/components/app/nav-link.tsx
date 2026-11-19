@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import {
+  Briefcase,
   ArrowLeftRight,
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -43,6 +44,7 @@ export const NAV_ICONS = {
   referrals: Gift,
   rewards: Trophy,
   matching: Network,
+  business: Briefcase,
   rewardTreasury: Vault,
   trading: LineChart,
   treasury: Landmark,

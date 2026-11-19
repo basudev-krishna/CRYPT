@@ -29,6 +29,7 @@ import { checkRegistration } from '../../src/server/signup';
 import { DEFAULT_PROGRAM, usdFixed } from '../../src/server/referrals/program-math';
 import type { RewardsProgram } from '../../src/server/ops';
 import { getRewardIncome } from '../../src/server/queries/user';
+import { businessReport, teamBusiness, totalBusiness } from '../../src/server/referrals/business';
 
 const GROUP = '0x0000000000000000000000000000000000000a07';
 const service = { type: 'service' as const, id: 'test' };
@@ -178,6 +179,30 @@ describe('reward base', () => {
     const rev = await withTransaction(web, (db) => reverseAdjustment(db, { adjustmentId: adj, reason: 'Bonus was recorded twice', staffUserId: adminId, actor: staff() }));
     await withTransaction(worker, (db) => postAdjustment(db, rev.id, service));
     expect((await memberVolumes(web, [sponsor])).get(sponsor)!.left).toBe(0n);
+  });
+
+  it('shows total business as team deposits for information only, never in program volumes', async () => {
+    const sponsor = await createUser();
+    const left = await createUser({ referralCode: await code(sponsor), side: 'left' });
+    const right = await createUser({ referralCode: await code(sponsor), side: 'right' });
+    const deeper = await createUser({ referralCode: await code(left), side: 'left' });
+    await allocate(await receipt('300'), 'assignment', [{ userId: left, amount: '300' }]);
+    await allocate(await receipt('200'), 'assignment', [{ userId: deeper, amount: '200' }]);
+    await allocate(await receipt('150'), 'assignment', [{ userId: right, amount: '150' }]);
+
+    const b = await teamBusiness(web, [sponsor, left]);
+    expect(b.get(sponsor)).toEqual({ left: usdFixed('500'), right: usdFixed('150'), own: 0n, leftCount: 2, rightCount: 1 });
+    expect(totalBusiness(b.get(sponsor)!)).toBe(usdFixed('650'));
+    expect(b.get(left)).toMatchObject({ left: usdFixed('200'), right: 0n, own: usdFixed('300') });
+
+    // The program never sees it: team volumes stay operator-funded earnings, so no matching eligibility from deposits.
+    const v = await memberVolumes(web, [sponsor]);
+    expect(v.get(sponsor)).toMatchObject({ left: 0n, right: 0n });
+
+    // The report lists everyone, biggest total first, and sums own deposits.
+    const report = await businessReport(web);
+    expect(report.rows[0]!.userId).toBe(sponsor);
+    expect(report.groupDeposits).toBe(usdFixed('650'));
   });
 
   it('counts offline contributions in self investment, net of reversals', async () => {

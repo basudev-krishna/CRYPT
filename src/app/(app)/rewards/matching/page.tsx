@@ -12,13 +12,15 @@ import { Stat } from '@/components/app/stat';
 import { pct, Progress, RewardsHeader, share, Usd } from '@/components/app/rewards-parts';
 import { dateTime } from '@/lib/format';
 import { ClaimRewardButton } from '@/components/app/actions';
+import { teamBusiness } from '@/server/referrals/business';
+import { TotalBusinessCard } from '@/components/app/business-card';
 
 export const metadata: Metadata = { title: 'Matching bonus' };
 
 export default async function MatchingPage() {
   const user = await pageUser();
   const db = webDb();
-  const [o, d, holding] = await Promise.all([memberProgramOverview(db, user.id), getDashboard(db, user.id), memberHolding(db, user.id)]);
+  const [o, d, holding, business] = await Promise.all([memberProgramOverview(db, user.id), getDashboard(db, user.id), memberHolding(db, user.id), teamBusiness(db, [user.id])]);
   const income = d.token ? await getRewardIncome(db, user.id, d.token.id) : 0n;
   const dec = d.token?.decimals ?? 6;
   const sym = d.token?.symbol ?? 'USDT';
@@ -37,6 +39,8 @@ export default async function MatchingPage() {
         <Stat label="Right team" value={v.rightCount} sub={<>Volume <Usd value={v.right} /></>} />
         <Stat label="Matching bonus added for you" value={<Money value={manualTotal} decimals={MICRO_DECIMALS} symbol="USDT" />} sub="Held with the administrator" />
       </div>
+
+      <TotalBusinessCard className="mt-6" business={business.get(user.id) ?? { left: 0n, right: 0n, own: 0n, leftCount: 0, rightCount: 0 }} />
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Card>

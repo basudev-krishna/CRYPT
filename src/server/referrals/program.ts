@@ -23,6 +23,7 @@ import { parseBase } from '@/lib/money';
 import { ensureAccount, lockBalance, postEntry, transfer } from '../ledger/ledger';
 import { getToken } from '../chains/registry';
 import { currentPolicy, isControlEnabled, isSoleAdmin, notify, raiseRiskEvent, recordAudit, type Actor, type RewardsProgram, type VersionedPolicy } from '../ops';
+import { OWN_DEPOSITS_SQL } from './own-deposits';
 import { DEFAULT_PROGRAM, fromFixed, matchingEligibility, planMatching, rankOrder, ranksMet, usdFixed, type Volumes } from './program-math';
 import type { Side } from './network';
 
@@ -102,28 +103,8 @@ export async function memberVolumes(db: Db, userIds: string[] | null): Promise<M
        select c.anc, c.side, b.user_id from closure c join public.binary_placements b on b.parent_user_id = c.node
      ),
      earn as (select user_id, sum(amount_fixed) as amt from public.reward_base_earnings group by user_id),
-     -- Self investment = the member's own deposits (18-dp fixed), lifetime: credited on the platform
-     -- (own deposit or an admin assignment/distribution of a group-wallet receipt) plus contributions
-     -- handed to the team offline. Reversed entries don't count, and offline money later moved
-     -- on-platform is counted once (as the offline contribution).
-     dep as (
-       select user_id, sum(amt) as amt from (
-         select a.user_id, (l.amount * (10::numeric ^ (18 - t.decimals)))::numeric(78,0) as amt
-           from public.journal_lines l
-           join public.ledger_accounts a on a.id = l.account_id and a.purpose = 'user_cash'
-           join public.journal_entries e on e.id = l.entry_id
-           join public.supported_tokens t on t.id = l.token_id
-          where l.direction = 'C' and e.event_type in ('deposit_credit', 'deposit_allocated')
-            and not exists (select 1 from public.journal_entries r where r.reverses_entry_id = e.id)
-            and not (e.source_type = 'allocation'
-                     and exists (select 1 from public.offchain_entries o where o.allocation_id::text = e.source_id and o.kind = 'moved_to_platform'))
-         union all
-         select h.user_id, (o.amount_micro * (10::numeric ^ 12))::numeric(78,0)
-           from public.offchain_entries o join public.offchain_holders h on h.id = o.holder_id
-          where o.kind = 'contribution' and h.user_id is not null
-            and not exists (select 1 from public.offchain_entries r where r.reverses_entry_id = o.id)
-       ) x group by user_id
-     ),
+     -- Self investment = the member's own lifetime deposits (see own-deposits.ts).
+     dep as (${OWN_DEPOSITS_SQL}),
      legs as (
        select c.anc,
               sum(coalesce(e.amt, 0)) filter (where c.side = 'left') as l, sum(coalesce(e.amt, 0)) filter (where c.side = 'right') as r,

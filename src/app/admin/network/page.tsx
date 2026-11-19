@@ -5,6 +5,8 @@ import { webDb } from '@/server/db';
 import { pageStaff } from '@/server/http/auth';
 import { buildNetwork, networkMembers, type NetworkNode } from '@/server/referrals/network';
 import { NetworkTree } from '@/components/admin/network-tree';
+import { NetworkEditor } from '@/components/admin/network-editor';
+import { can } from '@/server/permissions';
 import { Button, Card, CardHeader, EmptyState, Input, PageHeader, Select } from '@/components/ui/primitives';
 import { Money } from '@/components/ui/money';
 import { Stat } from '@/components/app/stat';
@@ -23,7 +25,8 @@ function find(nodes: NetworkNode[], code: string): NetworkNode | null {
 
 /** The whole referral network as a tree: every member, every level, with their totals. */
 export default async function AdminNetworkPage({ searchParams }: { searchParams: Promise<{ focus?: string; open?: string }> }) {
-  await pageStaff();
+  const staff = await pageStaff();
+  const canEdit = can(staff.roles, 'network.manage');
   const { focus, open } = await searchParams;
   const members = await networkMembers(webDb());
   const forest = buildNetwork(members);
@@ -38,7 +41,7 @@ export default async function AdminNetworkPage({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader title="Network" description="Every member in their left/right position, all levels. Click a member to manage them; click a card to show or hide their team." />
+      <PageHeader title="Network" description="Every member in their left/right position, all levels. Move anyone anywhere right here: click Move (or drag a card), then Left / Right on the member they go under, or Make referrer. Click a member id to open their page." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={Users} label="Members" value={members.length} />
         <Stat icon={Network} label="Levels" value={levels} sub="Deepest level below the top" />
@@ -73,7 +76,7 @@ export default async function AdminNetworkPage({ searchParams }: { searchParams:
             </Link>
           ) : null}
         </form>
-        {focusCode && !focused ? <EmptyState title={`No member ${focusCode}`} /> : roots.length ? <NetworkTree roots={roots} openDepth={openDepth} /> : <EmptyState title="No members yet" />}
+        {focusCode && !focused ? <EmptyState title={`No member ${focusCode}`} /> : roots.length ? (canEdit ? <NetworkEditor><NetworkTree roots={roots} openDepth={openDepth} /></NetworkEditor> : <NetworkTree roots={roots} openDepth={openDepth} />) : <EmptyState title="No members yet" />}
       </Card>
     </>
   );

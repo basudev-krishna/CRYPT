@@ -23,6 +23,8 @@ import { TeamTree } from '@/components/app/team-tree';
 import { MemberDetailsForm } from '@/components/admin/member-details-form';
 import { holderOfUser, MICRO_DECIMALS, offchainBalance } from '@/server/offchain/holdings';
 import { OffchainSection } from '@/components/admin/offchain-section';
+import { teamBusiness } from '@/server/referrals/business';
+import { TotalBusinessCard } from '@/components/app/business-card';
 
 export const metadata: Metadata = { title: 'User detail' };
 
@@ -33,7 +35,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
   const detail = await adminUserDetail(db, id);
   if (!detail) notFound();
   const staff = await pageStaff();
-  const [activity, deposits, withdrawals, adjustments, floats, bonusFunds, membership, placement, tree, history, { params: program }, ranksHeld, corrections, holder] = await Promise.all([
+  const [activity, deposits, withdrawals, adjustments, floats, bonusFunds, membership, placement, tree, history, { params: program }, ranksHeld, corrections, holder, business] = await Promise.all([
     listActivity(db, id, 30),
     listDeposits(db, id, 20),
     listWithdrawals(db, id, 20),
@@ -48,6 +50,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
     rankHistory(db, id),
     rankCorrections(db, id),
     holderOfUser(db, id),
+    teamBusiness(db, [id]),
   ]);
   const heldBalance = holder ? await offchainBalance(db, holder.id) : 0n;
   const heldRanks = new Map(ranksHeld.map((r) => [r.rank_code, r]));
@@ -210,6 +213,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           <OffchainSection db={db} holder={holder} canRecord={canOffchain} showEntryForm={false} />
         </div>
       ) : null}
+      <TotalBusinessCard className="mt-6" whose="their" business={business.get(id) ?? { left: 0n, right: 0n, own: 0n, leftCount: 0, rightCount: 0 }} />
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader
