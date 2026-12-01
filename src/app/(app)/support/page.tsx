@@ -39,7 +39,7 @@ export default async function SupportPage() {
                   href={s.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-3 rounded-lg bg-surface-2 px-4 py-3 text-sm font-medium border border-line transition hover:bg-surface-3"
+                  className="flex items-center gap-3 rounded-xl bg-surface-3/60 px-4 py-3 text-sm font-medium ring-1 ring-black/5 transition hover:bg-surface-3"
                 >
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-accent">
                     <s.icon size={16} />
@@ -59,13 +59,13 @@ export default async function SupportPage() {
             ))}
           </div>
           <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <div className="rounded-lg bg-surface-2 p-4 border border-line">
+            <div className="rounded-xl bg-surface-3/60 p-4 ring-1 ring-black/5">
               <p className="flex items-center gap-2 text-sm font-semibold">
                 <Target size={16} className="text-accent" aria-hidden /> Vision
               </p>
               <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">{ELITEWHALE_VISION}</p>
             </div>
-            <div className="rounded-lg bg-surface-2 p-4 border border-line">
+            <div className="rounded-xl bg-surface-3/60 p-4 ring-1 ring-black/5">
               <p className="flex items-center gap-2 text-sm font-semibold">
                 <Mountain size={16} className="text-accent" aria-hidden /> Mission
               </p>

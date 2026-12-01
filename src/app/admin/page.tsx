@@ -108,11 +108,11 @@ export default async function AdminOverviewPage() {
             <div className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
               <div>
                 <p className="text-xs text-fg-muted">Surplus</p>
-                <p className="text-lg font-semibold"><Money value={surplus} decimals={DEC} signed colored /></p>
+                <p className="font-heading text-lg"><Money value={surplus} decimals={DEC} signed colored /></p>
               </div>
               <div>
                 <p className="text-xs text-fg-muted">Portfolio NAV</p>
-                <p className="text-lg font-semibold">{o.nav ? <Money value={o.nav.nav} decimals={DEC} /> : '—'}</p>
+                <p className="font-heading text-lg">{o.nav ? <Money value={o.nav.nav} decimals={DEC} /> : '—'}</p>
               </div>
               <div>
                 <p className="text-xs text-fg-muted">Realized · unrealized</p>
@@ -145,7 +145,7 @@ export default async function AdminOverviewPage() {
                 );
               })}
             </ul>
-            <div className="mt-5 flex items-center justify-between border-t border-line pt-4 text-sm">
+            <div className="mt-5 flex items-center justify-between rounded-xl bg-surface-3/60 px-3 py-2.5 text-sm">
               <span className="flex items-center gap-2 text-fg-muted"><ShieldCheck size={15} aria-hidden /> Reconciliation</span>
               <span className="flex items-center gap-2">
                 <Badge tone={reconTone}>{o.reconciliation?.status ?? 'never run'}</Badge>
@@ -173,7 +173,7 @@ export default async function AdminOverviewPage() {
             <CardHeader title="Emergency controls" subtitle="Any on-duty staff can pause. Resuming requires a different administrator (four-eyes)." />
             <div className="space-y-3">
               {o.controls.map((c) => (
-                <details key={c.key} className="group rounded-lg border border-line p-3">
+                <details key={c.key} className="group rounded-2xl border border-line bg-white/60 p-3 open:bg-white">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-sm">
                     <span className="flex items-center gap-2 capitalize">
                       {c.enabled ? <PauseCircle size={16} className="text-loss" aria-hidden /> : <PlayCircle size={16} className="text-gain" aria-hidden />}

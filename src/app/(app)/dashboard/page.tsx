@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowDownLeft, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ArrowUpRight, ChevronRight, Clock, LineChart, PiggyBank, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ArrowUpRight, Clock, LineChart, PiggyBank, Sparkles, TrendingUp, Wallet } from 'lucide-react';
 import { pageUser } from '@/server/http/auth';
 import { webDb } from '@/server/db';
 import { getDashboard, getUserSeries, listActivity } from '@/server/queries/user';
@@ -112,11 +112,11 @@ export default async function DashboardPage() {
     <>
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm text-fg-muted">
-              {greeting()}
+            <p className="flex items-center gap-1.5 text-sm text-fg-muted">
+              <Sparkles size={14} className="text-accent" aria-hidden /> {greeting()}
               {name ? `, ${name}` : ''}
             </p>
-            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Your account</h1>
+            <h1 className="mt-1 font-heading text-[clamp(1.7rem,3.2vw,2.4rem)] leading-tight">Your account</h1>
           </div>
           <div className="flex gap-2">
             <ButtonLink href="/deposit">
@@ -139,7 +139,7 @@ export default async function DashboardPage() {
 
       <div className={`grid gap-4 sm:grid-cols-2 ${group ? '' : 'xl:grid-cols-4'}`}>
         <div>
-          <Stat emphasis icon={Wallet} label="Total account value" value={<Money value={total} decimals={dec} symbol={sym} maxFraction={6} />} badge={d.isSimulated ? <SimulatedBadge /> : null} sub={`${group ? 'Available + reserved for withdrawals' : 'Available + reserved + pending + investments'}${planPrincipal + returnsOwed > 0n ? ' + plan principal + returns owed' : ''}${matchingOwed > 0n ? ' + matching bonus' : ''}`} />
+          <Stat emphasis icon={Wallet} label="Total account value" value={<Money value={total} decimals={dec} symbol={sym} maxFraction={6} className="[&>span]:text-white/70" />} badge={d.isSimulated ? <SimulatedBadge /> : null} sub={`${group ? 'Available + reserved for withdrawals' : 'Available + reserved + pending + investments'}${planPrincipal + returnsOwed > 0n ? ' + plan principal + returns owed' : ''}${matchingOwed > 0n ? ' + matching bonus' : ''}`} />
         </div>
         <div>
           <Stat icon={PiggyBank} label="Available to withdraw" value={<Money value={d.available} decimals={dec} symbol={sym} />} sub={<>Reserved: <Money value={d.reserved} decimals={dec} /></>} />
@@ -164,13 +164,15 @@ export default async function DashboardPage() {
 
       <div className={`mt-4 grid grid-cols-2 gap-3 ${group ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
         {quickActions.map(({ href, label, hint, icon: Icon }) => (
-          <Link key={href} href={href} className="group flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-white px-4 py-3 transition-colors hover:border-line-strong hover:bg-surface-2">
-            <Icon size={17} aria-hidden className="shrink-0 text-accent" />
+          <Link key={href} href={href} className="group flex items-center gap-3 rounded-2xl bg-white/70 p-3.5 ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:ring-accent/30">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent transition group-hover:bg-accent group-hover:text-white">
+              <Icon size={18} aria-hidden />
+            </span>
             <span className="min-w-0">
               <span className="block text-sm font-medium">{label}</span>
               <span className="block truncate text-xs text-fg-muted">{hint}</span>
             </span>
-            <ChevronRight size={16} aria-hidden className="ml-auto shrink-0 text-fg-subtle transition-colors group-hover:text-fg" />
+            <ArrowUpRight size={16} aria-hidden className="ml-auto text-fg-subtle transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent" />
           </Link>
         ))}
       </div>
@@ -203,15 +205,15 @@ export default async function DashboardPage() {
           <Card className="h-full">
             <CardHeader title="Recent activity" action={<Link href="/transactions" className="text-xs font-medium text-accent hover:underline">All transactions →</Link>} />
             {recent.length ? (
-              <ol className="-mx-2 divide-y divide-line/70">
+              <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[19px] before:top-3 before:w-px before:bg-line">
                 {recent.map((a) => {
                   const incoming = a.cash > 0n;
                   const outgoing = a.cash < 0n;
                   const Icon = incoming ? ArrowDownLeft : outgoing ? ArrowUpRight : ArrowLeftRight;
                   return (
-                    <li key={a.key} className="flex items-center gap-3 px-2 py-2.5">
-                      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${incoming ? 'bg-gain/10 text-gain' : outgoing ? 'bg-loss/10 text-loss' : 'bg-surface-3 text-fg-muted'}`}>
-                        <Icon size={15} aria-hidden />
+                    <li key={a.key} className="relative flex items-center gap-3 rounded-xl px-1 py-2 transition-colors hover:bg-surface-3/60">
+                      <span className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-full ring-4 ring-white ${incoming ? 'bg-gain/10 text-gain' : outgoing ? 'bg-loss/10 text-loss' : 'bg-accent/10 text-accent'}`}>
+                        <Icon size={16} aria-hidden />
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{a.label}</p>
@@ -243,14 +245,14 @@ export default async function DashboardPage() {
             {perfAvailable ? (
               <dl className="space-y-2">
                 {([['24 hours', d.performance.day], ['7 days', d.performance.week], ['30 days', d.performance.month]] as const).map(([label, w]) => (
-                  <div key={label} className="flex items-center justify-between gap-4 py-2" title={`Realized ${fmt(w.realized, dec)} · unrealized ${fmt(w.unrealized, dec)} · fees ${fmt(w.fees, dec)}`}>
+                  <div key={label} className="flex items-center justify-between gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-3/60" title={`Realized ${fmt(w.realized, dec)} · unrealized ${fmt(w.unrealized, dec)} · fees ${fmt(w.fees, dec)}`}>
                     <dt className="text-sm text-fg-muted">{label}</dt>
                     <dd>
                       <Money value={w.pnl} decimals={dec} signed colored className="text-base font-semibold" />
                     </dd>
                   </div>
                 ))}
-                <div className="mt-2 flex justify-between border-t border-line pt-3 text-sm">
+                <div className="mt-2 flex justify-between border-t border-line px-3 pt-3 text-sm">
                   <dt className="text-fg-muted">Pool return, 24h</dt>
                   <dd>
                     <Bps value={d.dailyReturnBps} />

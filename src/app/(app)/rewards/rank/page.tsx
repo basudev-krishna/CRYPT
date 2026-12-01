@@ -99,7 +99,7 @@ export default async function RankPage() {
             const at = achieved.get(r.code);
             const dailyIncome = DAILY_INCOME_BY_RANK[r.code];
             return (
-              <li key={r.code} className={`rounded-lg p-4 border ${at ? 'bg-gain/[0.06] border-gain/30' : 'bg-surface-2 border-line'}`}>
+              <li key={r.code} className={`rounded-2xl p-4 ring-1 ${at ? 'bg-gain/[0.06] ring-gain/30' : 'bg-surface-3/50 ring-black/5'}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-heading text-lg">{r.code}</span>
                   {at ? <Badge tone="success" title={dateTime(at)}>Reached</Badge> : null}

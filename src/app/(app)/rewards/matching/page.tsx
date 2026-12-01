@@ -85,7 +85,7 @@ export default async function MatchingPage() {
                 ['Available to withdraw', d.available, 'Ready to withdraw now'],
               ] as const
             ).map(([label, amount, hint]) => (
-              <div key={label} className="rounded-lg bg-surface-2 p-3 border border-line">
+              <div key={label} className="rounded-xl bg-surface-3/60 p-3 ring-1 ring-black/5">
                 <dt className="text-xs text-fg-muted">{label}</dt>
                 <dd className="mt-1 text-base font-semibold">
                   <Money value={amount} decimals={dec} symbol={sym} maxFraction={6} />

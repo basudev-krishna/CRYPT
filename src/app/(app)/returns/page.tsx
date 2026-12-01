@@ -82,7 +82,7 @@ export default async function ReturnsPage() {
         ) : (
           <div className="space-y-5">
             {plans.map((p) => (
-              <div key={p.id} className="rounded-lg bg-surface-2 p-4 border border-line">
+              <div key={p.id} className="rounded-2xl bg-surface-3/50 p-4 ring-1 ring-black/5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-heading text-lg">{p.name}</span>
                   <span className="text-sm text-fg-muted">Terms ref. {p.terms_reference}</span>

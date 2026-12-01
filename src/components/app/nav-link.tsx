@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
 import {
   Briefcase,
   ArrowLeftRight,
@@ -77,13 +78,11 @@ export function NavLink({ href, icon, active, children, onNavigate }: { href: st
       href={href}
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
-      className={clsx(
-        'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors',
-        active ? 'bg-accent/10 font-medium text-accent' : 'text-fg-muted hover:bg-surface-3 hover:text-fg',
-      )}
+      className={clsx('group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors', active ? 'text-accent' : 'text-fg-muted hover:text-fg')}
     >
-      {Icon ? <Icon size={16} aria-hidden className="shrink-0" /> : null}
-      <span className="truncate">{children}</span>
+      {active ? <motion.span layoutId="nav-active" className="absolute inset-0 rounded-xl bg-accent/10" transition={{ type: 'spring', stiffness: 420, damping: 34 }} /> : null}
+      {Icon ? <Icon size={17} aria-hidden className="relative shrink-0 transition-transform group-hover:scale-110" /> : null}
+      <span className="relative truncate">{children}</span>
     </Link>
   );
 }
@@ -96,10 +95,10 @@ export function NavSections({ sections, label, onNavigate }: { sections: NavSect
     sections.flatMap((s) => s.items.map((i) => i.href)),
   );
   return (
-    <nav aria-label={label} className="space-y-5">
+    <nav aria-label={label} className="space-y-4">
       {sections.map((s, i) => (
         <div key={s.title ?? i}>
-          {s.title ? <p className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">{s.title}</p> : null}
+          {s.title ? <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">{s.title}</p> : null}
           <div className="space-y-0.5">
             {s.items.map((n) => (
               <NavLink key={n.href} href={n.href} icon={n.icon} active={n.href === active} onNavigate={onNavigate}>

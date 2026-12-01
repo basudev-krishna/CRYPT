@@ -2,7 +2,7 @@
 
 /* Design tokens: the homepage palette (warm paper, ink, violet accent) shared by the app and staff console. */
 @theme {
-  --color-bg: #f6f6f4;
+  --color-bg: #f2f2ee;
   --color-surface: #ffffff;
   --color-surface-2: #fbfaf8;
   --color-surface-3: #f1eee9;
@@ -29,7 +29,7 @@
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
   --font-heading: var(--font-display), var(--font-inter), sans-serif;
 
-  --radius-card: 12px;
+  --radius-card: 22px;
 }
 
 @layer base {
@@ -39,6 +39,9 @@
   body {
     @apply bg-bg text-fg antialiased;
     font-family: var(--font-sans);
+    background-image: radial-gradient(1100px 620px at 85% -12%, rgba(115, 66, 226, 0.13), transparent 62%),
+      radial-gradient(900px 520px at -12% 18%, rgba(207, 200, 197, 0.55), transparent 60%);
+    background-attachment: fixed;
   }
   /* Financial figures: tabular so columns align. */
   .num {
@@ -95,3 +98,6 @@
 .org summary::-webkit-details-marker { display: none; }
 .org details > summary .org-toggle::after { content: '▸ show team'; }
 .org details[open] > summary .org-toggle::after { content: '▾ hide team'; }
+
+/* Only one loading spinner at a time: the page's own (loading.tsx) wins over the navigation one. */
+body:has([data-route-loading]) .nav-spinner { display: none; }

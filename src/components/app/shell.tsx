@@ -83,9 +83,9 @@ export function Logo() {
   return (
     <Link href="/" className="flex items-center gap-2.5" aria-label="EliteWhale home">
       <span className="[--color-text:var(--color-fg)]">
-        <LogoMark size={24} />
+        <LogoMark size={26} />
       </span>
-      <span className="text-[15px] font-semibold tracking-tight">EliteWhale</span>
+      <span className="text-base font-semibold tracking-tight">EliteWhale</span>
       {realFundsActive() ? null : (
         <span className="rounded-full border border-fg/20 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-muted">testnet</span>
       )}
@@ -95,7 +95,7 @@ export function Logo() {
 
 function Avatar({ email }: { email: string }) {
   return (
-    <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-xs font-semibold uppercase text-accent">
+    <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#7342e2] to-[#a07cf4] text-xs font-semibold uppercase text-white">
       {email.slice(0, 1)}
     </span>
   );
@@ -108,24 +108,24 @@ export function AppShell({ children, email, isStaff, variant = 'user' }: { child
     .map((s) => ({ ...s, items: s.items.filter((n) => !hidden.includes(n.href)) }))
     .filter((s) => s.items.length > 0);
   const label = variant === 'admin' ? 'Admin' : 'Account';
-  const switchLink = isStaff ? (variant === 'admin' ? { href: '/dashboard', label: 'Customer view' } : { href: '/admin', label: 'Staff console' }) : undefined;
+  const switchLink = isStaff ? (variant === 'admin' ? { href: '/dashboard', label: '← Customer view' } : { href: '/admin', label: 'Staff console →' }) : undefined;
   return (
-    <div className="flex min-h-[calc(100vh-30px)]">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-white px-3 py-5 lg:flex">
-        <div className="px-2.5">
+    <div className="mx-auto flex min-h-[calc(100vh-30px)] max-w-[1440px] gap-6 lg:px-4 lg:py-4">
+      <aside className="sticky top-4 hidden h-[calc(100vh-62px)] w-64 shrink-0 flex-col rounded-[var(--radius-card)] bg-white/70 px-3 py-5 ring-1 ring-black/5 backdrop-blur-md lg:flex">
+        <div className="px-3">
           <Logo />
         </div>
-        {variant === 'admin' ? <p className="mx-2.5 mt-4 w-fit rounded-md bg-warn/10 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider text-warn">Staff console</p> : null}
+        {variant === 'admin' ? <p className="mx-3 mt-5 w-fit rounded-full bg-warn/10 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-warn">Staff console</p> : null}
         <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
           <NavSections sections={sections} label={label} />
         </div>
-        <div className="mt-3 space-y-1 border-t border-line pt-3">
+        <div className="mt-3 space-y-2 border-t border-line pt-3">
           {switchLink ? (
             <NavLink href={switchLink.href} icon="console" active={false}>
               {switchLink.label}
             </NavLink>
           ) : null}
-          <div className="flex items-center gap-2.5 px-2.5 py-1.5">
+          <div className="flex items-center gap-2.5 rounded-xl px-3 py-2">
             <Avatar email={email} />
             <span className="min-w-0 flex-1 truncate text-xs text-fg-muted" title={email}>
               {email}
@@ -134,18 +134,18 @@ export function AppShell({ children, email, isStaff, variant = 'user' }: { child
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-white/90 px-4 backdrop-blur sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line/70 bg-bg/80 px-4 py-3 backdrop-blur-md sm:px-6 lg:static lg:rounded-[var(--radius-card)] lg:border-0 lg:bg-transparent lg:px-2 lg:py-1 lg:backdrop-blur-none">
           <MobileNav sections={sections} label={label} extra={switchLink} />
           <div className="lg:hidden">
             <Logo />
           </div>
           <div className="ml-auto flex items-center gap-3 text-sm text-fg-muted">
-            {variant === 'admin' ? <span className="rounded-md bg-warn/10 px-2 py-0.5 text-xs text-warn lg:hidden">Staff</span> : null}
-            <span className="hidden max-w-[260px] truncate sm:inline">{email}</span>
+            {variant === 'admin' ? <span className="rounded-full bg-warn/10 px-2.5 py-0.5 text-xs text-warn lg:hidden">Staff</span> : null}
+            <span className="hidden max-w-[220px] truncate sm:inline lg:hidden">{email}</span>
             <SignOutButton />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-2 lg:py-4">{children}</main>
       </div>
     </div>
   );

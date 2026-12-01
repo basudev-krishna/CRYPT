@@ -1,6 +1,7 @@
 'use client';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CenterSpinner } from './spinner';
 
 /** Longest the bar may run before it gives up, so a failed navigation never leaves it stuck. */
 const MAX_MS = 15_000;
@@ -75,11 +76,15 @@ export function NavProgress() {
 
   if (progress === null) return null;
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px]">
-      <div
-        className="h-full rounded-r-full bg-accent shadow-[0_0_10px_var(--color-accent)] transition-[width,opacity] duration-200 ease-out"
-        style={{ width: `${progress}%`, opacity: progress >= 100 ? 0 : 1 }}
-      />
-    </div>
+    <>
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px]">
+        <div
+          className="h-full rounded-r-full bg-accent shadow-[0_0_10px_var(--color-accent)] transition-[width,opacity] duration-200 ease-out"
+          style={{ width: `${progress}%`, opacity: progress >= 100 ? 0 : 1 }}
+        />
+      </div>
+      {/* Shown only after a short wait, so instant navigations don't flash a spinner. */}
+      {progress < 100 && progress > 20 ? <CenterSpinner /> : null}
+    </>
   );
 }
