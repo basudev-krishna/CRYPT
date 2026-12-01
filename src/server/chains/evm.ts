@@ -17,7 +17,12 @@ import {
 import { ChainUnavailableError, confirmationsAt, type ChainAdapter, type NetworkConfig, type ObservedTransfer, type TxLookup } from './types';
 
 export const TRANSFER_EVENT = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
-const MAX_BLOCK_RANGE = 2_000n;
+/**
+ * getLogs block range: start wide (catching up a lagging scanner needs it),
+ * halve on an RPC refusal down to MIN, and remember what worked.
+ */
+const MAX_BLOCK_RANGE = 50_000n;
+const MIN_BLOCK_RANGE = 500n;
 
 /** Minimal surface of viem's PublicClient used here (lets tests inject a fake). */
 export type EvmClient = Pick<PublicClient, 'getBlockNumber' | 'getLogs' | 'getTransactionReceipt' | 'getTransaction' | 'readContract' | 'getChainId'>;
@@ -31,6 +36,8 @@ export class EvmChainAdapter implements ChainAdapter {
     readonly network: NetworkConfig,
     private readonly client: EvmClient,
   ) {}
+
+  private logRange = MAX_BLOCK_RANGE;
 
   static fromRpcUrl(network: NetworkConfig, rpcUrl: string): EvmChainAdapter {
     const client = createPublicClient({ transport: http(rpcUrl, { timeout: 15_000, retryCount: 2 }) });
@@ -66,16 +73,26 @@ export class EvmChainAdapter implements ChainAdapter {
     if (args.recipients.length === 0 || args.toBlock < args.fromBlock) return [];
     const recipients = args.recipients.map((r) => getAddress(r));
     const out: ObservedTransfer[] = [];
-    for (let start = args.fromBlock; start <= args.toBlock; start += MAX_BLOCK_RANGE) {
-      const rangeEnd = start + MAX_BLOCK_RANGE - 1n;
+    let start = args.fromBlock;
+    while (start <= args.toBlock) {
+      const rangeEnd = start + this.logRange - 1n;
       const end = rangeEnd < args.toBlock ? rangeEnd : args.toBlock;
-      const logs = await this.client.getLogs({
-        address: getAddress(args.tokenContract),
-        event: TRANSFER_EVENT,
-        args: { to: recipients },
-        fromBlock: start,
-        toBlock: end,
-      });
+      let logs;
+      try {
+        logs = await this.client.getLogs({
+          address: getAddress(args.tokenContract),
+          event: TRANSFER_EVENT,
+          args: { to: recipients },
+          fromBlock: start,
+          toBlock: end,
+        });
+      } catch (error) {
+        // Range too wide or too many results: retry the same start, narrower.
+        if (this.logRange <= MIN_BLOCK_RANGE) throw error;
+        this.logRange = this.logRange / 2n > MIN_BLOCK_RANGE ? this.logRange / 2n : MIN_BLOCK_RANGE;
+        continue;
+      }
+      start = end + 1n;
       for (const log of logs) {
         if (log.removed || log.transactionHash === null || log.logIndex === null || log.blockNumber === null) continue;
         out.push({

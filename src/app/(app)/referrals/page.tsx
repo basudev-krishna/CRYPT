@@ -13,13 +13,21 @@ import { Stat } from '@/components/app/stat';
 import { ReferralLink } from '@/components/app/referral-link';
 import { ClaimRewardButton } from '@/components/app/actions';
 import { dateTime } from '@/lib/format';
+import { teamBusiness } from '@/server/referrals/business';
+import { TotalBusinessCard } from '@/components/app/business-card';
 
 export const metadata: Metadata = { title: 'Referrals' };
 
 export default async function ReferralsPage() {
   const user = await pageUser();
   const db = webDb();
-  const [membership, commissions, policy, tree] = await Promise.all([getMembership(db, user.id), referralCommissions(db, user.id), referralPolicy(db), teamTree(db, user.id, 4)]);
+  const [membership, commissions, policy, tree, business] = await Promise.all([
+    getMembership(db, user.id),
+    referralCommissions(db, user.id),
+    referralPolicy(db),
+    teamTree(db, user.id, 4),
+    teamBusiness(db, [user.id]),
+  ]);
   if (!membership) return <PageHeader title="Referrals" />;
   const referred = membership.sponsored;
   const program = policy?.params.enabled ? policy.params : null;
@@ -86,6 +94,8 @@ export default async function ReferralsPage() {
           ))}
         </Table>
       </Card>
+
+      <TotalBusinessCard className="mt-6" business={business.get(user.id) ?? { left: 0n, right: 0n, own: 0n, leftCount: 0, rightCount: 0 }} />
 
       <Card className="mt-6">
         <CardHeader

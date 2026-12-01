@@ -270,23 +270,30 @@ async function resolveDestination(db: Db, networkId: number, t: ObservedTransfer
   return { userId: sender?.user_id ?? null, depositAddressId: null, treasuryWalletId: Number(group.id), memberWalletId: sender?.id ?? null };
 }
 
-/** Scan new blocks for transfers to our deposit addresses and group wallets. Returns the number of transfers seen. */
-export async function ingestNetwork(db: Db, adapter: ChainAdapter, opts: { initialLookback?: bigint; maxBlocks?: bigint } = {}): Promise<number> {
+/**
+ * Scan new blocks for transfers to our deposit addresses and group wallets.
+ * Returns the number of transfers seen.
+ *
+ * One chunk covers at most `maxBlocks`. With `timeBudgetMs`, chunks repeat
+ * until the head is reached or the budget runs out, so a scanner that fell
+ * behind catches up instead of drifting further (BSC makes ~190k blocks a
+ * day). The cursor is saved after each chunk only once every recipient batch
+ * has covered it, so a timeout or RPC failure keeps the progress made and
+ * never skips a block range.
+ */
+export async function ingestNetwork(db: Db, adapter: ChainAdapter, opts: { initialLookback?: bigint; maxBlocks?: bigint; timeBudgetMs?: number } = {}): Promise<number> {
   const network = adapter.network;
   const token = await getDepositToken(db, network.id);
   if (!token?.contractAddress) return 0;
   await adapter.assertTokenDecimals(token.contractAddress, token.decimals);
 
   const head = await adapter.getBlockNumber();
-  const state = await maybeOne<{ last_scanned_block: string }>(db, 'select last_scanned_block::text from public.network_scan_state where network_id = $1', [network.id]);
   const lookback = opts.initialLookback ?? 5_000n;
-  const last = state ? BigInt(state.last_scanned_block) : head > lookback ? head - lookback : 0n;
-  // Re-scan the unfinalized window on every pass; dedupe makes this safe and it
-  // catches logs that appeared after a reorg.
-  const reorgWindow = BigInt(network.requiredConfirmations);
-  const from = last > reorgWindow ? last - reorgWindow : 0n;
   const maxBlocks = opts.maxBlocks ?? 10_000n;
-  const to = head - from > maxBlocks ? from + maxBlocks : head;
+  const deadline = Date.now() + (opts.timeBudgetMs ?? 0);
+  // Re-scan the unfinalized window on every chunk; dedupe makes this safe and
+  // it catches logs that appeared after a reorg.
+  const reorgWindow = BigInt(network.requiredConfirmations);
 
   const recipients = (
     await many<{ address: string }>(
@@ -297,19 +304,25 @@ export async function ingestNetwork(db: Db, adapter: ChainAdapter, opts: { initi
     )
   ).map((r) => r.address);
   let seen = 0;
-  for (let i = 0; i < recipients.length; i += 500) {
-    const transfers = await adapter.scanTransfers({ tokenContract: token.contractAddress, recipients: recipients.slice(i, i + 500), fromBlock: from, toBlock: to });
-    for (const t of transfers) {
-      await recordInboundTransfer(db, network.id, t, { isSimulated: adapter.isSimulated, requiredConfirmations: network.requiredConfirmations });
-      seen++;
+  for (;;) {
+    const state = await maybeOne<{ last_scanned_block: string }>(db, 'select last_scanned_block::text from public.network_scan_state where network_id = $1', [network.id]);
+    const last = state ? BigInt(state.last_scanned_block) : head > lookback ? head - lookback : 0n;
+    const from = last > reorgWindow ? last - reorgWindow : 0n;
+    const to = head - from > maxBlocks ? from + maxBlocks : head;
+    for (let i = 0; i < recipients.length; i += 500) {
+      const transfers = await adapter.scanTransfers({ tokenContract: token.contractAddress, recipients: recipients.slice(i, i + 500), fromBlock: from, toBlock: to });
+      for (const t of transfers) {
+        await recordInboundTransfer(db, network.id, t, { isSimulated: adapter.isSimulated, requiredConfirmations: network.requiredConfirmations });
+        seen++;
+      }
     }
+    await db.query(
+      `insert into public.network_scan_state (network_id, last_scanned_block) values ($1, $2)
+       on conflict (network_id) do update set last_scanned_block = greatest(public.network_scan_state.last_scanned_block, excluded.last_scanned_block), updated_at = now()`,
+      [network.id, to.toString()],
+    );
+    if (to >= head || Date.now() >= deadline) return seen;
   }
-  await db.query(
-    `insert into public.network_scan_state (network_id, last_scanned_block) values ($1, $2)
-     on conflict (network_id) do update set last_scanned_block = greatest(public.network_scan_state.last_scanned_block, excluded.last_scanned_block), updated_at = now()`,
-    [network.id, to.toString()],
-  );
-  return seen;
 }
 
 // -----------------------------------------------------------------------------

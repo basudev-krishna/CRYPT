@@ -11,7 +11,8 @@ import { adminManualAdditions } from '../../src/server/queries/admin';
 import { SimulatedChainAdapter } from '../../src/server/chains/simulated';
 import { creditDeposit, ingestNetwork, refreshDeposit } from '../../src/server/deposits/service';
 import { createAllocation, postAllocation } from '../../src/server/deposits/allocations';
-import { createHolder, holderOfUser, listEntries, setBalance, linkHolder, memberHolding, startHolderForUser, offchainBalance, recordEntry, recordMoveToPlatform, reverseEntry, type ManualKind } from '../../src/server/offchain/holdings';
+import { createHolder, holderOfUser, listEntries, setBalance, linkHolder, memberHolding, startHolderForUser, offchainBalance, recordEntry, recordMoveToPlatform, reverseEntry, classifyEntry, type ManualKind } from '../../src/server/offchain/holdings';
+import { teamBusiness } from '../../src/server/referrals/business';
 
 const GROUP = '0x0000000000000000000000000000000000000a07';
 let adminId: string;
@@ -148,17 +149,70 @@ describe('off-platform ledger', () => {
   it('sets a new total by recording the difference once, and refuses a stale edit', async () => {
     const h = await holder();
     await entry(h.id, 'contribution', '100');
-    const set = (target: string, expected: string, key = randomUUID()) =>
-      withTransaction(web, (db) => setBalance(db, { holderId: h.id, target, expected, occurredOn: '2026-10-29', reason: 'Balance agreed in person', idempotencyKey: key, staffUserId: adminId, actor: actor() }));
+    const set = (target: string, expected: string, purpose: 'deposit' | 'correction' = 'correction', key = randomUUID()) =>
+      withTransaction(web, (db) => setBalance(db, { holderId: h.id, target, expected, purpose, occurredOn: '2026-10-29', reason: 'Balance agreed in person', idempotencyKey: key, staffUserId: adminId, actor: actor() }));
     const key = randomUUID();
-    const first = await set('250.5', '100', key);
-    expect((await set('250.5', '100', key)).id).toBe(first.id); // a retry records nothing new
+    const first = await set('250.5', '100', 'correction', key);
+    expect((await set('250.5', '100', 'correction', key)).id).toBe(first.id); // a retry records nothing new
     expect(await balance(h.id)).toBe(micro('250.5'));
     await expect(set('300', '100')).rejects.toMatchObject({ code: 'balance_changed' });
     await expect(set('250.5', '250.5')).rejects.toMatchObject({ code: 'no_change' });
     await set('40', '250.5');
     expect(await balance(h.id)).toBe(micro('40'));
     expect((await admin.query("select count(*)::int as n from public.offchain_entries where kind = 'adjustment'")).rows[0].n).toBe(2);
+    // Corrections made through the editor are marked as such straight away.
+    expect((await listEntries(web, h.id)).filter((e) => e.kind === 'adjustment').map((e) => e.purpose)).toEqual(['correction', 'correction']);
+  });
+
+  it('records a raise saved as a deposit as a contribution, counted in own deposits', async () => {
+    const friend = await createUser();
+    const h = await withTransaction(web, (db) => startHolderForUser(db, { userId: friend, staffUserId: adminId, actor: actor() }));
+    const set = (target: string, expected: string, purpose: 'deposit' | 'correction') =>
+      withTransaction(web, (db) => setBalance(db, { holderId: h.id, target, expected, purpose, occurredOn: '2026-10-29', idempotencyKey: randomUUID(), staffUserId: adminId, actor: actor() }));
+    await set('500', '0', 'deposit');
+    await expect(set('200', '500', 'deposit')).rejects.toMatchObject({ code: 'invalid_purpose' });
+    await set('600', '500', 'correction');
+    const entries = await listEntries(web, h.id);
+    expect(entries.map((e) => [e.kind, e.amountMicro])).toEqual([
+      ['adjustment', micro('100')],
+      ['contribution', micro('500')],
+    ]);
+    // The deposit counts; the upward correction does not.
+    expect((await teamBusiness(web, [friend])).get(friend)?.own).toBe(10n ** 18n * 500n);
+  });
+
+  it('classifies an earlier balance edit once, without touching the balance', async () => {
+    const friend = await createUser();
+    const h = await withTransaction(web, (db) => startHolderForUser(db, { userId: friend, staffUserId: adminId, actor: actor() }));
+    // Edits recorded before the choice existed: plain adjustments with no purpose.
+    const legacy = async (amount: string) =>
+      (await withTransaction(web, (db) => recordEntry(db, { holderId: h.id, kind: 'adjustment', amount, occurredOn: '2026-10-29', reason: 'Balance edit from before', idempotencyKey: randomUUID(), staffUserId: adminId, actor: actor() }))).id;
+    const raise = await legacy('1000');
+    const undo = await legacy('-1000');
+    const real = await legacy('300');
+    const own = async () => (await teamBusiness(web, [friend])).get(friend)?.own ?? 0n;
+    expect(await own()).toBe(0n); // not said yet: not counted
+    const classify = (entryId: string, purpose: 'deposit' | 'correction') => withTransaction(web, (db) => classifyEntry(db, { entryId, purpose, staffUserId: adminId, actor: actor() }));
+
+    await expect(classify(undo, 'deposit')).rejects.toMatchObject({ code: 'invalid_purpose' });
+    expect(await classify(real, 'deposit')).toEqual({ replayed: false });
+    expect(await classify(real, 'deposit')).toEqual({ replayed: true });
+    await expect(classify(real, 'correction')).rejects.toMatchObject({ code: 'already_classified' });
+    expect(await own()).toBe(10n ** 18n * 300n);
+
+    // The mistaken raise and its undo: deposit then correction nets to nothing.
+    await classify(raise, 'deposit');
+    expect(await own()).toBe(10n ** 18n * 1300n);
+    await classify(undo, 'correction');
+    expect(await own()).toBe(10n ** 18n * 300n);
+    expect(await balance(h.id)).toBe(micro('300'));
+
+    // Set once: the database refuses changing or removing a classification, and classifying other kinds.
+    await expect(web.query("update public.offchain_entry_purposes set purpose = 'correction' where entry_id = $1", [real])).rejects.toThrow();
+    await expect(admin.query('delete from public.offchain_entry_purposes where entry_id = $1', [real])).rejects.toThrow();
+    const contribution = await entry(h.id, 'contribution', '5');
+    await expect(classify(contribution.id, 'deposit')).rejects.toMatchObject({ code: 'invalid_entry' });
+    await expect(web.query("insert into public.offchain_entry_purposes (entry_id, purpose, classified_by) values ($1, 'deposit', $2)", [contribution.id, adminId])).rejects.toThrow();
   });
 
   it('lists hand-made entries for linked members on the admin deposits page, signed', async () => {

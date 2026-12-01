@@ -29,12 +29,12 @@ export default async function AdminBusinessPage({ searchParams }: { searchParams
     <>
       <PageHeader
         title="Business report"
-        description="Lifetime deposits of each member's left and right team (on-platform credits plus offline contributions, net of reversals). For information only: matching, ranks and rewards never use it."
+        description="Lifetime deposits of each member's left and right team (on-platform credits plus offline contributions, net of reversals). Used for matching qualification ($50 minimum) and rank rewards."
       />
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat icon={Wallet} label="Group deposits" value={<Usd value={groupDeposits} />} sub="Every member's own deposits" />
         <Stat icon={Users} label="Members" value={rows.length} sub={`${withTeam} with a team`} />
-        <Stat icon={Briefcase} label="Status" value={<Badge tone="neutral">Information only</Badge>} sub="Not a payout or rank basis" />
+        <Stat icon={Briefcase} label="Status" value={<Badge tone="success">Active</Badge>} sub="Matching & rank basis" />
       </div>
 
       <Card className="mt-6">

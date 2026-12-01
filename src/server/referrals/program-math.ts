@@ -14,7 +14,7 @@ export const DEFAULT_PROGRAM: RewardsProgram = {
   program_start: '2026-10-28T00:00:00.000Z',
   placement_mode: 'outer',
   matching: {
-    enabled: false,
+    enabled: true,
     tree: 'sponsor',
     levels: [500, 500, 400, 400, 400, 300, 300, 300, 200, 100].map((rate_bps, i) => ({ level: i + 1, rate_bps })),
     min_left: '50',

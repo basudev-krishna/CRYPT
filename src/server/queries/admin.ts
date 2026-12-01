@@ -75,7 +75,9 @@ export async function adminOverview(db: Db) {
   };
 }
 
-export async function adminUsers(db: Db, search: string | null, limit = 50) {
+const ADMIN_USERS_FILTER = `($1::text is null or p.email ilike '%' || $1 || '%' or p.user_id::text = $1 or p.member_code = upper($1))`;
+
+export async function adminUsers(db: Db, search: string | null, limit = 50, offset = 0) {
   return many<{ user_id: string; email: string; member_code: string; sponsor_code: string | null; account_status: string; kyc: string | null; created_at: Date; cash: string; roles: string[] | null }>(
     db,
     `select p.user_id, p.email, p.member_code, s.member_code as sponsor_code, p.account_status, k.status::text as kyc, p.created_at,
@@ -83,10 +85,16 @@ export async function adminUsers(db: Db, search: string | null, limit = 50) {
             (select array_agg(role::text) from public.staff_roles r where r.user_id = p.user_id) as roles
        from public.user_profiles p left join public.user_kyc_current k on k.user_id = p.user_id
        left join public.user_profiles s on s.user_id = p.sponsor_user_id
-      where ($1::text is null or p.email ilike '%' || $1 || '%' or p.user_id::text = $1 or p.member_code = upper($1))
-      order by p.created_at desc limit $2`,
-    [search, limit],
+      where ${ADMIN_USERS_FILTER}
+      order by p.created_at desc, p.user_id limit $2 offset $3`,
+    [search, limit, offset],
   );
+}
+
+/** How many users match the same filter as `adminUsers`, for paging. */
+export async function adminUsersCount(db: Db, search: string | null): Promise<number> {
+  const row = await one<{ n: number }>(db, `select count(*)::int as n from public.user_profiles p where ${ADMIN_USERS_FILTER}`, [search]);
+  return row.n;
 }
 
 export interface AdminReferral {

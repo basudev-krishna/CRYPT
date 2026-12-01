@@ -3,12 +3,13 @@ import { rewardsProgramSchema } from '../../src/server/ops';
 import { DEFAULT_PROGRAM, fromFixed, matchingAmount, matchingEligibility, planMatching, rankOrder, rankProgress, ranksMet, toFixed, usdFixed } from '../../src/server/referrals/program-math';
 
 const usd = usdFixed;
-const on = { ...DEFAULT_PROGRAM, matching: { ...DEFAULT_PROGRAM.matching, enabled: true } };
+const on = DEFAULT_PROGRAM;
+const off = { ...DEFAULT_PROGRAM, matching: { ...DEFAULT_PROGRAM.matching, enabled: false } };
 
 describe('rewards program defaults', () => {
-  it('are a valid policy with every payout off', () => {
+  it('are a valid policy with matching enabled as published and rank rewards off', () => {
     expect(rewardsProgramSchema.parse(DEFAULT_PROGRAM)).toEqual(DEFAULT_PROGRAM);
-    expect(DEFAULT_PROGRAM.matching.enabled).toBe(false);
+    expect(DEFAULT_PROGRAM.matching.enabled).toBe(true);
     expect(DEFAULT_PROGRAM.ranks.rewards_enabled).toBe(false);
   });
 
@@ -64,7 +65,7 @@ describe('matching', () => {
   const strong = { active: true, volumes: { left: usd('50'), right: usd('50'), self: 0n }, highestRankOrder: 0 };
 
   it('is never eligible while matching is off', () => {
-    expect(matchingEligibility(strong, DEFAULT_PROGRAM)).toEqual({ eligible: false, reasons: ['Matching payouts are not switched on'] });
+    expect(matchingEligibility(strong, off)).toEqual({ eligible: false, reasons: ['Matching payouts are not switched on'] });
   });
 
   it('needs an active account, both side minimums and the minimum rank', () => {

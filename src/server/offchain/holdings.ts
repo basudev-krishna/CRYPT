@@ -234,16 +234,20 @@ export async function recordEntry(
 }
 
 /**
- * Set the balance to a new total by recording the difference as one
- * 'adjustment' entry (history stays append-only). `expected` is the balance the
- * administrator was looking at: if it changed meanwhile, nothing is recorded,
- * so two edits never stack by surprise. A retry with the same key returns the
- * entry already recorded. Without a reason, one describing the change is used.
+ * Set the balance to a new total by recording the difference as one entry
+ * (history stays append-only). The administrator says why it changed:
+ * 'deposit' (money the member handed over, a raise only) is recorded as a
+ * 'contribution', so it counts as the member's deposit; 'correction' is an
+ * 'adjustment' marked as such. `expected` is the balance the administrator was
+ * looking at: if it changed meanwhile, nothing is recorded, so two edits never
+ * stack by surprise. A retry with the same key returns the entry already
+ * recorded. Without a reason, one describing the change is used.
  */
 export async function setBalance(
   db: Db,
-  args: { holderId: string; target: string; expected: string; occurredOn: string; reason?: string | null; idempotencyKey: string; staffUserId: string; actor: Actor },
+  args: { holderId: string; target: string; expected: string; purpose: EditPurpose; occurredOn: string; reason?: string | null; idempotencyKey: string; staffUserId: string; actor: Actor },
 ): Promise<{ id: string }> {
+  if (args.purpose !== 'deposit' && args.purpose !== 'correction') throw new OffchainError('Say whether this is a deposit or a correction', 'invalid_purpose');
   const holder = await lockHolder(db, args.holderId);
   const replay = await maybeOne<{ id: string; holder_id: string }>(db, 'select id, holder_id from public.offchain_entries where idempotency_key = $1', [args.idempotencyKey]);
   if (replay) {
@@ -262,12 +266,69 @@ export async function setBalance(
   const current = await offchainBalance(db, holder.id);
   if (current !== expected) throw new OffchainError('The balance changed while you were editing. Reload and try again.', 'balance_changed');
   if (target === current) throw new OffchainError('That is already the balance', 'no_change');
+  if (args.purpose === 'deposit' && target < current) throw new OffchainError('A lower balance cannot be a deposit; save it as a correction', 'invalid_purpose');
   // The reason is optional here: without one, the entry says what changed.
+  const label = args.purpose === 'deposit' ? 'Deposit' : 'Correction';
   const typed = args.reason?.trim() ?? '';
   const reason = typed
-    ? requireReason(typed.length >= MIN_REASON ? typed : `Balance edit: ${typed}`)
-    : `Balance changed from ${formatUnits(current, MICRO_DECIMALS)} to ${formatUnits(target, MICRO_DECIMALS)} USDT`;
-  return insertEntry(db, { ...args, holder, kind: 'adjustment', amount: target - current, reason });
+    ? requireReason(typed.length >= MIN_REASON ? typed : `${label}: ${typed}`)
+    : `${label}: balance changed from ${formatUnits(current, MICRO_DECIMALS)} to ${formatUnits(target, MICRO_DECIMALS)} USDT`;
+  if (args.purpose === 'deposit') return insertEntry(db, { ...args, holder, kind: 'contribution', amount: target - current, reason });
+  const entry = await insertEntry(db, { ...args, holder, kind: 'adjustment', amount: target - current, reason });
+  if (await purposesAvailable(db)) {
+    await db.query(
+      `insert into public.offchain_entry_purposes (entry_id, purpose, classified_by) values ($1, 'correction', $2) on conflict (entry_id) do nothing`,
+      [entry.id, args.staffUserId],
+    );
+  }
+  return { id: entry.id };
+}
+
+/** Why a balance edit was made. */
+export type EditPurpose = 'deposit' | 'correction';
+
+let purposesReady = false;
+/** Whether migration 20261122000100 (offchain_entry_purposes) is applied; reads keep working before it is. */
+export async function purposesAvailable(db: Db): Promise<boolean> {
+  if (purposesReady) return true;
+  const r = await one<{ ok: boolean }>(db, "select to_regclass('public.offchain_entry_purposes') is not null as ok");
+  purposesReady = r.ok;
+  return r.ok;
+}
+
+/**
+ * Say, once and for good, whether an earlier balance edit was a deposit or a
+ * correction. Adds no entry: the balance and daily-return enrolment stay as
+ * they are; a deposit then counts in the member's own deposits (total
+ * business, rank self investment). Audited and alerted like every entry.
+ */
+export async function classifyEntry(
+  db: Db,
+  args: { entryId: string; purpose: EditPurpose; staffUserId: string; actor: Actor },
+): Promise<{ replayed: boolean }> {
+  if (args.purpose !== 'deposit' && args.purpose !== 'correction') throw new OffchainError('Say whether this is a deposit or a correction', 'invalid_purpose');
+  if (!(await purposesAvailable(db))) throw new OffchainError('This needs the latest database update to be applied first', 'not_available');
+  const e = await maybeOne<{ id: string; holder_id: string; kind: string; amount_micro: string; user_id: string | null; purpose: string | null }>(
+    db,
+    `select e.id::text, e.holder_id, e.kind, e.amount_micro::text, h.user_id, p.purpose
+       from public.offchain_entries e join public.offchain_holders h on h.id = e.holder_id
+       left join public.offchain_entry_purposes p on p.entry_id = e.id
+      where e.id = $1
+        for update of h`,
+    [args.entryId],
+  );
+  if (!e) throw new OffchainError('Entry not found', 'not_found');
+  if (e.kind !== 'adjustment') throw new OffchainError('Only a balance edit can be classified', 'invalid_entry');
+  if (e.purpose) {
+    if (e.purpose !== args.purpose) throw new OffchainError(`This edit is already recorded as a ${e.purpose}`, 'already_classified');
+    return { replayed: true };
+  }
+  if (args.purpose === 'deposit' && parseBase(e.amount_micro) <= 0n) throw new OffchainError('A balance decrease cannot be a deposit', 'invalid_purpose');
+  await db.query('insert into public.offchain_entry_purposes (entry_id, purpose, classified_by) values ($1, $2, $3)', [e.id, args.purpose, args.staffUserId]);
+  const details = { entryId: e.id, holderId: e.holder_id, purpose: args.purpose, amountMicro: e.amount_micro };
+  await recordAudit(db, args.actor, 'offchain.entry_classified', { type: 'offchain_entry', id: e.id }, details);
+  await raiseRiskEvent(db, { userId: e.user_id, kind: 'admin_offchain_entry', severity: 'high', subjectType: 'offchain_entry', subjectId: e.id, details });
+  return { replayed: false };
 }
 
 /** Correct a mistake: a reversal exactly negates one entry, once. */
@@ -350,6 +411,8 @@ export interface OffchainEntryView {
   reversesEntryId: string | null;
   allocationId: string | null;
   category: EntryCategory | null;
+  /** For balance edits: deposit or correction, null while not yet said. */
+  purpose: EditPurpose | null;
 }
 
 export async function listEntries(db: Db, holderId: string): Promise<OffchainEntryView[]> {
@@ -364,13 +427,15 @@ export async function listEntries(db: Db, holderId: string): Promise<OffchainEnt
     reverses_entry_id: string | null;
     allocation_id: string | null;
     category: EntryCategory | null;
+    purpose: EditPurpose | null;
   }>(
     db,
     `select e.id::text, e.kind, e.amount_micro::text, to_char(e.occurred_on, 'YYYY-MM-DD') as occurred_on, e.reason, e.created_at,
             exists (select 1 from public.offchain_entries r where r.reverses_entry_id = e.id) as reversed,
             e.reverses_entry_id::text, e.allocation_id,
             -- Read through jsonb so this works before the category migration is applied.
-            to_jsonb(e) ->> 'category' as category
+            to_jsonb(e) ->> 'category' as category,
+            ${(await purposesAvailable(db)) ? '(select p.purpose from public.offchain_entry_purposes p where p.entry_id = e.id)' : 'null::text'} as purpose
        from public.offchain_entries e where e.holder_id = $1 order by e.id desc`,
     [holderId],
   );
@@ -385,6 +450,7 @@ export async function listEntries(db: Db, holderId: string): Promise<OffchainEnt
     reversesEntryId: r.reverses_entry_id,
     allocationId: r.allocation_id,
     category: r.category,
+    purpose: r.purpose,
   }));
 }
 

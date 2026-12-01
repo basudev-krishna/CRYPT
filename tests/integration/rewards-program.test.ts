@@ -161,27 +161,27 @@ describe('team position at sign-up', () => {
 });
 
 describe('reward base', () => {
-  it('counts team volumes in operator-funded earnings (never deposits) and self investment in own deposits', async () => {
+  it('counts team volumes in team deposits and self investment in own deposits', async () => {
     const sponsor = await createUser();
     const member = await createUser({ referralCode: await code(sponsor), side: 'left' });
     await allocate(await receipt('500'), 'assignment', [{ userId: member, amount: '500' }]);
     await fundPool('100');
     let v = await memberVolumes(web, [sponsor, member]);
     expect(v.get(member)!.self).toBe(usdFixed('500')); // the member's own deposit
-    expect(v.get(sponsor)!.left).toBe(0n); // a downline deposit never counts in team volume
+    expect(v.get(sponsor)!.left).toBe(usdFixed('500')); // downline deposit counts in team volume
 
     const adj = await bonus(member, '40');
     v = await memberVolumes(web, [sponsor, member]);
     expect(v.get(member)!.self).toBe(usdFixed('500')); // earnings don't change self investment
-    expect(v.get(sponsor)).toMatchObject({ left: usdFixed('40'), right: 0n, leftCount: 1, rightCount: 0 });
+    expect(v.get(sponsor)).toMatchObject({ left: usdFixed('500'), right: 0n, leftCount: 1, rightCount: 0 });
 
-    // A reversed bonus no longer counts in team volume.
+    // A reversed bonus does not affect deposit volumes.
     const rev = await withTransaction(web, (db) => reverseAdjustment(db, { adjustmentId: adj, reason: 'Bonus was recorded twice', staffUserId: adminId, actor: staff() }));
     await withTransaction(worker, (db) => postAdjustment(db, rev.id, service));
-    expect((await memberVolumes(web, [sponsor])).get(sponsor)!.left).toBe(0n);
+    expect((await memberVolumes(web, [sponsor])).get(sponsor)!.left).toBe(usdFixed('500'));
   });
 
-  it('shows total business as team deposits for information only, never in program volumes', async () => {
+  it('shows total business as team deposits and matches program volumes', async () => {
     const sponsor = await createUser();
     const left = await createUser({ referralCode: await code(sponsor), side: 'left' });
     const right = await createUser({ referralCode: await code(sponsor), side: 'right' });
@@ -195,9 +195,9 @@ describe('reward base', () => {
     expect(totalBusiness(b.get(sponsor)!)).toBe(usdFixed('650'));
     expect(b.get(left)).toMatchObject({ left: usdFixed('200'), right: 0n, own: usdFixed('300') });
 
-    // The program never sees it: team volumes stay operator-funded earnings, so no matching eligibility from deposits.
+    // The program volumes reflect team deposits for matching eligibility.
     const v = await memberVolumes(web, [sponsor]);
-    expect(v.get(sponsor)).toMatchObject({ left: 0n, right: 0n });
+    expect(v.get(sponsor)).toMatchObject({ left: usdFixed('500'), right: usdFixed('150') });
 
     // The report lists everyone, biggest total first, and sums own deposits.
     const report = await businessReport(web);
@@ -252,7 +252,7 @@ describe('reward base', () => {
     expect(await getRewardIncome(web, member, tokenId)).toBe(usdt('18'));
     const v = await memberVolumes(web, [sponsor, member]);
     expect(v.get(member)!.self).toBe(0n); // self investment counts deposits, not income
-    expect(v.get(sponsor)!.left).toBe(usdFixed('18'));
+    expect(v.get(sponsor)!.left).toBe(0n);
     const ev = await one<{ event_type: string }>(admin, "select event_type from public.journal_entries where source_type = 'manual_adjustment' and source_id = $1", [fix.id]);
     expect(ev.event_type).toBe('income_correction');
 

@@ -32,6 +32,7 @@ const DISPATCH: Record<JobName, (h: Handlers, data: never) => Promise<void>> = {
   'correction.post': (h, d) => h.correctionPost(d),
   'referral.rewards': (h) => h.referralRewards(),
   'adjustment.post': (h, d) => h.adjustmentPost(d),
+  'operator_withdrawal.post': (h, d) => h.operatorWithdrawalPost(d),
   'returns.process': (h) => h.returnsProcess(),
   'treasury.sweep': (h, d) => h.treasurySweep(d),
   'trades.import': (h, d) => h.tradesImport(d),

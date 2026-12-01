@@ -23,7 +23,7 @@ import { parseBase } from '@/lib/money';
 import { ensureAccount, lockBalance, postEntry, transfer } from '../ledger/ledger';
 import { getToken } from '../chains/registry';
 import { currentPolicy, isControlEnabled, isSoleAdmin, notify, raiseRiskEvent, recordAudit, type Actor, type RewardsProgram, type VersionedPolicy } from '../ops';
-import { OWN_DEPOSITS_SQL } from './own-deposits';
+import { ownDepositsQuery } from './own-deposits';
 import { DEFAULT_PROGRAM, fromFixed, matchingEligibility, planMatching, rankOrder, ranksMet, usdFixed, type Volumes } from './program-math';
 import type { Side } from './network';
 
@@ -89,9 +89,8 @@ export interface MemberVolumes extends Volumes {
 
 /**
  * For `userIds` or everyone (null), in 18-dp fixed point, lifetime totals:
- *   left / right: operator-funded earnings of the member's whole left and right
- *     team (never deposits; matching and rank team volumes are not recruitment-funded);
- *   self: the member's own deposits (rank qualification only; see `dep`).
+ *   left / right: lifetime deposits of the member's whole left and right team;
+ *   self: the member's own deposits (see own-deposits.ts).
  */
 export async function memberVolumes(db: Db, userIds: string[] | null): Promise<Map<string, MemberVolumes>> {
   const rows = await many<{ user_id: string; left_v: string; right_v: string; self_v: string; left_n: number; right_n: number }>(
@@ -102,14 +101,12 @@ export async function memberVolumes(db: Db, userIds: string[] | null): Promise<M
        union all
        select c.anc, c.side, b.user_id from closure c join public.binary_placements b on b.parent_user_id = c.node
      ),
-     earn as (select user_id, sum(amount_fixed) as amt from public.reward_base_earnings group by user_id),
-     -- Self investment = the member's own lifetime deposits (see own-deposits.ts).
-     dep as (${OWN_DEPOSITS_SQL}),
+     dep as (${await ownDepositsQuery(db)}),
      legs as (
        select c.anc,
-              sum(coalesce(e.amt, 0)) filter (where c.side = 'left') as l, sum(coalesce(e.amt, 0)) filter (where c.side = 'right') as r,
+              sum(coalesce(d.amt, 0)) filter (where c.side = 'left') as l, sum(coalesce(d.amt, 0)) filter (where c.side = 'right') as r,
               count(*) filter (where c.side = 'left') as ln, count(*) filter (where c.side = 'right') as rn
-         from closure c left join earn e on e.user_id = c.node group by c.anc
+         from closure c left join dep d on d.user_id = c.node group by c.anc
      )
      select p.user_id, coalesce(legs.l, 0)::text as left_v, coalesce(legs.r, 0)::text as right_v, coalesce(dep.amt, 0)::text as self_v,
             coalesce(legs.ln, 0)::int as left_n, coalesce(legs.rn, 0)::int as right_n
@@ -159,10 +156,38 @@ async function upline(db: Db, userId: string, tree: RewardsProgram['matching']['
 }
 
 /**
- * Record matching rewards for operator-funded earnings posted since the
- * program start. Each earning is processed once (matching_sources) under the
- * policy current then; members who are not eligible at that moment get
- * nothing for it. Idempotent: unique per earning and level.
+ * Sources for matching rewards:
+ * 1. Referral reward fund payouts (referral rewards, work bonuses)
+ * 2. Trading activity daily returns (return_payable), matching d.pdf page 10.
+ */
+export const MATCHING_EARNINGS_SOURCES_SQL = `
+  select e.id as entry_id,
+         a.user_id,
+         l.token_id,
+         (case when l.direction = 'C' then l.amount else -l.amount end)::numeric(78,0) as amount_base,
+         ((case when l.direction = 'C' then l.amount else -l.amount end) * (10::numeric ^ (18 - t.decimals)))::numeric(78,0) as amount_fixed,
+         e.event_type,
+         e.posted_at
+    from public.journal_entries e
+    join public.journal_lines l on l.entry_id = e.id
+    join public.ledger_accounts a on a.id = l.account_id
+    join public.supported_tokens t on t.id = l.token_id
+   where (
+     (exists (select 1 from public.journal_lines f join public.ledger_accounts fa on fa.id = f.account_id
+              where f.entry_id = e.id and fa.purpose = 'referral_reward_fund')
+      and a.purpose = 'user_cash'
+      and e.event_type <> 'program_reward'
+      and not (e.event_type = 'reversal'
+               and exists (select 1 from public.journal_entries o where o.id = e.reverses_entry_id and o.event_type = 'program_reward')))
+     or
+     (e.event_type = 'return_payable' and a.purpose = 'return_payable' and l.direction = 'C')
+   )
+`;
+
+/**
+ * Record matching rewards for earnings posted since the program start.
+ * Each earning is processed once (matching_sources) under the policy current then;
+ * members who are not eligible at that moment get nothing for it. Idempotent: unique per earning and level.
  */
 export async function detectMatchingRewards(db: Db): Promise<number> {
   const policy = await programPolicy(db);
@@ -170,7 +195,7 @@ export async function detectMatchingRewards(db: Db): Promise<number> {
   const program = policy.params;
   const sources = await many<{ entry_id: string; user_id: string; token_id: number; amount_base: string }>(
     db,
-    `select r.entry_id, r.user_id, r.token_id, r.amount_base::text from public.reward_base_earnings r
+    `select r.entry_id, r.user_id, r.token_id, r.amount_base::text from (${MATCHING_EARNINGS_SOURCES_SQL}) r
       where r.amount_base > 0 and r.posted_at >= $1::timestamptz
         and not exists (select 1 from public.matching_sources s where s.entry_id = r.entry_id)
         and not ${reversedSql('r.entry_id')}

@@ -3,8 +3,8 @@ import { Usd } from '@/components/app/rewards-parts';
 import { totalBusiness, type TeamBusiness } from '@/server/referrals/business';
 
 /**
- * Total business (team deposits), shown for information only. Labelled so no
- * one reads it as a payout or rank target: those use operator-funded earnings.
+ * Total business (team deposits), showing lifetime deposits of left and right team.
+ * Used for matching qualification ($50 minimum per team) and rank progress.
  */
 export function TotalBusinessCard({ business, whose = 'your', className }: { business: TeamBusiness; whose?: 'your' | 'their'; className?: string }) {
   const cells = [
@@ -18,7 +18,7 @@ export function TotalBusinessCard({ business, whose = 'your', className }: { bus
       <CardHeader
         title="Total business"
         subtitle={`Lifetime deposits of ${whose} left and right team, including money handed to the team offline.`}
-        action={<Badge tone="neutral">Information only</Badge>}
+        action={<Badge tone="success">Active</Badge>}
       />
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cells.map(([label, amount, hint]) => (
@@ -32,7 +32,7 @@ export function TotalBusinessCard({ business, whose = 'your', className }: { bus
         ))}
       </dl>
       <p className="mt-3 text-xs text-fg-muted">
-        This does not count toward matching, ranks or any reward, and no one is paid from it. Matching and rank volumes use operator-funded earnings only.
+        Counts toward your minimum matching qualification ($50 on each team) and rank advancement.
       </p>
     </Card>
   );

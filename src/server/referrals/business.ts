@@ -9,7 +9,7 @@
  */
 import { many, type Db } from '../db-core';
 import { parseBase } from '@/lib/money';
-import { OWN_DEPOSITS_SQL } from './own-deposits';
+import { ownDepositsQuery } from './own-deposits';
 
 export interface TeamBusiness {
   /** Lifetime deposits of the member's whole left / right team, and their own. 18-dp fixed USD. */
@@ -33,7 +33,7 @@ export async function teamBusiness(db: Db, userIds: string[] | null): Promise<Ma
        union all
        select c.anc, c.side, b.user_id from closure c join public.binary_placements b on b.parent_user_id = c.node
      ),
-     dep as (${OWN_DEPOSITS_SQL}),
+     dep as (${await ownDepositsQuery(db)}),
      legs as (
        select c.anc,
               sum(coalesce(d.amt, 0)) filter (where c.side = 'left') as l, sum(coalesce(d.amt, 0)) filter (where c.side = 'right') as r,

@@ -159,6 +159,32 @@ describe('deposit verification and crediting', () => {
     expect(await balanceOf('user_pending_subscription', tokenId, user)).toBe(0n);
   });
 
+  it('catches up a scanner that fell far behind, in chunks, saving progress after each', async () => {
+    const user = await createUser();
+    const address = await addressFor(user);
+    const adapter = await simAdapter();
+    const head = await adapter.getBlockNumber();
+    // The cursor sits 100k blocks back; the deposit landed 30k blocks ago.
+    await admin.query(
+      `insert into public.network_scan_state (network_id, last_scanned_block) values ($1, $2)
+       on conflict (network_id) do update set last_scanned_block = excluded.last_scanned_block`,
+      [adapter.network.id, (head - 100_000n).toString()],
+    );
+    await simDeposit(address, usdt('25'), 30_000);
+    const cursor = async () => BigInt((await one<{ b: string }>(admin, 'select last_scanned_block::text as b from public.network_scan_state where network_id = $1', [adapter.network.id])).b);
+
+    // One chunk only (no time budget): progress is saved, the deposit not reached yet.
+    expect(await ingestNetwork(worker, adapter, { maxBlocks: 10_000n })).toBe(0);
+    const afterOne = await cursor();
+    expect(afterOne).toBeGreaterThan(head - 100_000n);
+    expect(afterOne).toBeLessThan(head - 30_000n);
+
+    // With a time budget it keeps going to the head and finds the deposit.
+    expect(await ingestNetwork(worker, adapter, { maxBlocks: 10_000n, timeBudgetMs: 60_000 })).toBe(1);
+    expect(await cursor()).toBeGreaterThanOrEqual(head);
+    expect((await depositRow()).id).toBeTruthy();
+  });
+
   it('ignores out-of-order credit attempts before confirmation', async () => {
     const user = await createUser();
     const address = await addressFor(user);

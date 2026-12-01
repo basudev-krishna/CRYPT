@@ -3,7 +3,7 @@ import { listEntries, MICRO_DECIMALS, offchainBalance, unmatchedAssignments } fr
 import { Card, CardHeader, EmptyState, Notice, Table, Td } from '@/components/ui/primitives';
 import { Money } from '@/components/ui/money';
 import { OffchainKind } from '@/components/ui/offchain';
-import { NoteAction } from '@/components/app/actions';
+import { ActionButton, NoteAction } from '@/components/app/actions';
 import { EditHolderForm, EntryForm, LinkHolderForm, MoveToPlatformForm } from '@/components/admin/offchain-forms';
 import { dateTime } from '@/lib/format';
 
@@ -97,7 +97,10 @@ export async function OffchainSection({
           {entries.map((e) => (
             <tr key={e.id}>
               <Td className="text-fg-muted">{e.occurredOn}</Td>
-              <Td><OffchainKind kind={e.kind} category={e.category} /></Td>
+              <Td>
+                <OffchainKind kind={e.kind} category={e.category} />
+                {e.kind === 'adjustment' && e.purpose ? <span className="block text-xs text-fg-muted">{e.purpose === 'deposit' ? 'Deposit' : 'Correction'}</span> : null}
+              </Td>
               <Td><Money value={e.amountMicro} decimals={MICRO_DECIMALS} signed colored /></Td>
               <Td className="max-w-md">
                 {e.reason}
@@ -106,6 +109,19 @@ export async function OffchainSection({
               </Td>
               <Td className="text-fg-muted">#{e.id} · {dateTime(e.createdAt)}</Td>
               <Td className="min-w-56">
+                {canRecord && e.kind === 'adjustment' && !e.purpose && !e.reversed ? (
+                  <span className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-fg-muted">Deposit or correction?</span>
+                    {e.amountMicro > 0n ? (
+                      <ActionButton url={`/api/admin/offchain/entries/${e.id}/classify`} body={{ purpose: 'deposit' }} confirmText={`Record entry #${e.id} as a deposit? This cannot be changed later.`}>
+                        Deposit
+                      </ActionButton>
+                    ) : null}
+                    <ActionButton url={`/api/admin/offchain/entries/${e.id}/classify`} body={{ purpose: 'correction' }} confirmText={`Record entry #${e.id} as a correction? This cannot be changed later.`}>
+                      Correction
+                    </ActionButton>
+                  </span>
+                ) : null}
                 {canRecord && !e.reversed && e.kind !== 'reversal' && e.kind !== 'moved_to_platform' ? (
                   <NoteAction url={`/api/admin/offchain/entries/${e.id}/reverse`} noteField="reason" noteLabel="Why reverse it?" submitLabel="Reverse" />
                 ) : null}

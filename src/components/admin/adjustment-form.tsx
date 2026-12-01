@@ -48,7 +48,24 @@ export function BalanceEditor({ userId, balance, display }: { userId: string; ba
   const [target, setTarget] = useState(balance);
   const [date, setDate] = useState(today);
   const [reason, setReason] = useState('');
+  const [choosing, setChoosing] = useState(false);
   const { busy, run, notice } = useSubmit();
+  // Only a raise can be a deposit. Compared in micro units, never as floats.
+  const toMicro = (v: string): bigint | null => {
+    const m = /^(\d+)(?:\.(\d{0,6}))?$/.exec(v.trim());
+    return m ? BigInt(m[1] ?? '0') * 1_000_000n + BigInt((m[2] ?? '').padEnd(6, '0')) : null;
+  };
+  const next = toMicro(target);
+  const now = toMicro(balance);
+  const valid = next !== null;
+  const raise = next !== null && now !== null && next > now;
+  const save = async (purpose: 'deposit' | 'correction') => {
+    if (await run(`/api/admin/users/${userId}/offchain/balance`, { target, expected: balance, purpose, occurredOn: date, reason: reason.trim() || undefined }, purpose === 'deposit' ? 'Deposit recorded.' : 'Correction recorded.', true)) {
+      setReason('');
+      setChoosing(false);
+      setEditing(false);
+    }
+  };
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-4">
@@ -57,7 +74,7 @@ export function BalanceEditor({ userId, balance, display }: { userId: string; ba
           <p className="text-2xl font-semibold">{display}</p>
         </div>
         {editing ? null : (
-          <Button className="h-8 px-3 text-xs" variant="secondary" onClick={() => (setTarget(balance), setEditing(true))}>
+          <Button className="h-8 px-3 text-xs" variant="secondary" onClick={() => (setTarget(balance), setChoosing(false), setEditing(true))}>
             Edit
           </Button>
         )}
@@ -66,7 +83,7 @@ export function BalanceEditor({ userId, balance, display }: { userId: string; ba
         <div className="space-y-3 border-t border-line pt-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="New total (USDT)" htmlFor="bal-target">
-              <Input id="bal-target" value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" autoFocus />
+              <Input id="bal-target" value={target} onChange={(e) => (setTarget(e.target.value), setChoosing(false))} inputMode="decimal" autoFocus />
             </Field>
             <Field label="Date" htmlFor="bal-date">
               <Input id="bal-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -75,24 +92,38 @@ export function BalanceEditor({ userId, balance, display }: { userId: string; ba
           <Field label="Reason (optional, shown to the member)" htmlFor="bal-reason">
             <Textarea id="bal-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="e.g. Paid me 200 USDT in cash on 20 Oct" />
           </Field>
-          <div className="flex gap-2">
-            <Button
-              className="h-8 px-3 text-xs"
-              disabled={busy || !target.trim() || !date || target.trim() === balance}
-              onClick={async () => {
-                if (!window.confirm(`Change the balance from ${balance} to ${target.trim()} USDT?`)) return;
-                if (await run(`/api/admin/users/${userId}/offchain/balance`, { target, expected: balance, occurredOn: date, reason: reason.trim() || undefined }, 'Balance updated.', true)) {
-                  setReason('');
-                  setEditing(false);
-                }
-              }}
-            >
-              {busy ? '…' : 'Save'}
-            </Button>
-            <Button className="h-8 px-3 text-xs" variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </div>
+          {choosing ? (
+            <div className="space-y-2 rounded-xl border border-line bg-white/60 p-3">
+              <p className="text-sm">
+                Balance {balance} → {target.trim()} USDT. Is this a deposit or a correction?
+              </p>
+              <p className="text-xs text-fg-muted">
+                Deposit: money the member handed you; it counts in their deposits and total business. Correction: fixing a mistake; it does not.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {raise ? (
+                  <Button className="h-8 px-3 text-xs" disabled={busy} onClick={() => save('deposit')}>
+                    {busy ? '…' : 'Deposit'}
+                  </Button>
+                ) : null}
+                <Button className="h-8 px-3 text-xs" variant="secondary" disabled={busy} onClick={() => save('correction')}>
+                  {busy ? '…' : 'Correction'}
+                </Button>
+                <Button className="h-8 px-3 text-xs" variant="ghost" disabled={busy} onClick={() => setChoosing(false)}>
+                  Back
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Button className="h-8 px-3 text-xs" disabled={busy || !valid || !date || target.trim() === balance} onClick={() => setChoosing(true)}>
+                Save
+              </Button>
+              <Button className="h-8 px-3 text-xs" variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+            </div>
+          )}
         </div>
       ) : null}
       {notice}

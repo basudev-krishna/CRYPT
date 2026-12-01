@@ -87,3 +87,38 @@ describe('EVM adapter receipt verification', () => {
     expect(a.normalizeAddress('0x00000000000000000000000000000000000000CC')).toBe(TO);
   });
 });
+
+describe('EVM adapter log scanning', () => {
+  function scanningClient(maxSpan: bigint, calls: [bigint, bigint][]): EvmClient {
+    return {
+      ...fakeClient({}),
+      getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+        calls.push([fromBlock, toBlock]);
+        if (toBlock - fromBlock + 1n > maxSpan) throw new Error('block range too large');
+        return [];
+      },
+    } as unknown as EvmClient;
+  }
+
+  it('scans a long gap in wide ranges, covering every block exactly once', async () => {
+    const calls: [bigint, bigint][] = [];
+    const a = new EvmChainAdapter(network, scanningClient(1_000_000n, calls));
+    await a.scanTransfers({ tokenContract: TOKEN, recipients: [TO], fromBlock: 1n, toBlock: 120_000n });
+    expect(calls).toEqual([[1n, 50_000n], [50_001n, 100_000n], [100_001n, 120_000n]]);
+  });
+
+  it('narrows the range when the RPC refuses it and never skips blocks', async () => {
+    const calls: [bigint, bigint][] = [];
+    const a = new EvmChainAdapter(network, scanningClient(5_000n, calls));
+    await a.scanTransfers({ tokenContract: TOKEN, recipients: [TO], fromBlock: 1n, toBlock: 20_000n });
+    const ok = calls.filter(([f, t]) => t - f + 1n <= 5_000n);
+    expect(ok[0]?.[0]).toBe(1n);
+    for (let i = 1; i < ok.length; i++) expect(ok[i]?.[0]).toBe((ok[i - 1]?.[1] ?? 0n) + 1n);
+    expect(ok.at(-1)?.[1]).toBe(20_000n);
+  });
+
+  it('gives up when even the narrowest range fails', async () => {
+    const a = new EvmChainAdapter(network, scanningClient(100n, []));
+    await expect(a.scanTransfers({ tokenContract: TOKEN, recipients: [TO], fromBlock: 1n, toBlock: 10_000n })).rejects.toThrow('block range too large');
+  });
+});

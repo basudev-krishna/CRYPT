@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { webDb } from '@/server/db';
-import { adminUsers } from '@/server/queries/admin';
+import { adminUsers, adminUsersCount } from '@/server/queries/admin';
 import { Badge, Card, CardHeader, EmptyState, Input, PageHeader, Table, Td, Mono } from '@/components/ui/primitives';
 import { AddMemberForm } from '@/components/admin/add-member-form';
 import { pageStaff } from '@/server/http/auth';
@@ -13,12 +13,26 @@ import { MICRO_DECIMALS, unlinkedHolders } from '@/server/offchain/holdings';
 
 export const metadata: Metadata = { title: 'Users' };
 
-export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q } = await searchParams;
+const PAGE_SIZE = 100;
+
+export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+  const { q, page: pageParam } = await searchParams;
   const staff = await pageStaff();
   const db = webDb();
+  const search = q?.trim().slice(0, 100) || null;
+  const total = await adminUsersCount(db, search);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const requested = Number.parseInt(pageParam ?? '1', 10);
+  const page = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), pages) : 1;
+  const pageHref = (p: number) => {
+    const params = new URLSearchParams();
+    if (search) params.set('q', search);
+    if (p > 1) params.set('page', String(p));
+    const s = params.toString();
+    return s ? `/admin/users?${s}` : '/admin/users';
+  };
   const [users, me, unlinked] = await Promise.all([
-    adminUsers(db, q?.trim().slice(0, 100) || null),
+    adminUsers(db, search, PAGE_SIZE, (page - 1) * PAGE_SIZE),
     maybeOne<{ member_code: string }>(db, 'select member_code from public.user_profiles where user_id = $1', [staff.id]),
     unlinkedHolders(db),
   ]);
@@ -79,6 +93,28 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
             </tr>
           ))}
         </Table>
+        {total ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-fg-muted">
+            <span>
+              Showing {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + users.length} of {total} {total === 1 ? 'user' : 'users'}
+            </span>
+            {pages > 1 ? (
+              <nav className="flex items-center gap-2" aria-label="Pages">
+                {page > 1 ? (
+                  <Link className="inline-flex h-8 items-center rounded-lg border border-line px-3 text-xs font-medium text-accent hover:bg-accent/5" href={pageHref(page - 1)}>
+                    Previous
+                  </Link>
+                ) : null}
+                <span>Page {page} of {pages}</span>
+                {page < pages ? (
+                  <Link className="inline-flex h-8 items-center rounded-lg border border-line px-3 text-xs font-medium text-accent hover:bg-accent/5" href={pageHref(page + 1)}>
+                    Next
+                  </Link>
+                ) : null}
+              </nav>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
     </>
   );

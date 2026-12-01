@@ -17,6 +17,7 @@ import { failCorrection, listPendingAllocationIds, listPendingCorrectionIds, pos
 import { detectReferralRewards, listApprovedReferralRewardIds, postReferralReward } from '../src/server/referrals/rewards';
 import { detectMatchingRewards, evaluateRanks, listApprovedProgramRewardIds, postProgramReward } from '../src/server/referrals/program';
 import { listPendingAdjustmentIds, postAdjustment } from '../src/server/adjustments/manual';
+import { listPendingOperatorWithdrawalIds, postOperatorWithdrawal } from '../src/server/treasury/operator-withdrawals';
 import {
   accrueSubscription,
   listAccruingSubscriptionIds,
@@ -44,7 +45,9 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
     /** Scan a network, then fan out confirmation/credit work for open deposits. */
     async chainIngest({ networkId }: JobPayloads['chain.ingest']) {
       const adapter = await adapterFor(networkId, pool);
-      await ingestNetwork(pool, adapter);
+      // Big chunks and a time budget, so a scanner that fell behind catches up
+      // within one pass (it must fit in the inline sync's request time).
+      await ingestNetwork(pool, adapter, { maxBlocks: 50_000n, timeBudgetMs: 90_000 });
       const open = await many<{ id: string; status: string }>(
         pool,
         "select id, status from public.deposits where network_id = $1 and status in ('detected', 'confirming', 'confirmed') limit 500",
@@ -79,6 +82,10 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
 
     async adjustmentPost({ adjustmentId }: JobPayloads['adjustment.post']) {
       await withTransaction(pool, (db) => postAdjustment(db, adjustmentId, serviceActor('adjustment-poster')));
+    },
+
+    async operatorWithdrawalPost({ id }: JobPayloads['operator_withdrawal.post']) {
+      await withTransaction(pool, (db) => postOperatorWithdrawal(db, id, serviceActor('operator-withdrawal-poster')));
     },
 
     /**
@@ -194,6 +201,7 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
         for (const id of await listPendingAllocationIds(pool)) await enqueue('allocation.post', { allocationId: id }, { singletonKey: `allocation:${id}` });
         for (const id of await listPendingCorrectionIds(pool)) await enqueue('correction.post', { correctionId: id }, { singletonKey: `correction:${id}` });
         for (const id of await listPendingAdjustmentIds(pool)) await enqueue('adjustment.post', { adjustmentId: id }, { singletonKey: `adjustment:${id}` });
+        for (const id of await listPendingOperatorWithdrawalIds(pool)) await enqueue('operator_withdrawal.post', { id }, { singletonKey: `operator-withdrawal:${id}` });
         await enqueue('referral.rewards', {}, { singletonKey: 'referral-rewards' });
         await enqueue('notifications.dispatch', {}, { singletonKey: 'notifications' });
         await enqueue('ops.maintenance', {}, { singletonKey: 'maintenance' });

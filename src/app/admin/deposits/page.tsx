@@ -8,7 +8,8 @@ import { Money } from '@/components/ui/money';
 import { DepositStatus } from '@/components/ui/status';
 import { NoteAction } from '@/components/app/actions';
 import { InvestigateForm } from '@/components/admin/investigate-form';
-import { AllocationForm } from '@/components/admin/group-forms';
+import { AllocationForm, OperatorWithdrawalForm } from '@/components/admin/group-forms';
+import { listOperatorWithdrawals } from '@/server/treasury/operator-withdrawals';
 import { JsonBlock } from '@/components/admin/json';
 import { ManualDepositForm } from '@/components/admin/adjustment-form';
 import { pageStaff } from '@/server/http/auth';
@@ -34,11 +35,12 @@ export default async function AdminDepositsPage({ searchParams }: { searchParams
   const { status } = await searchParams;
   const db = webDb();
   const staff = await pageStaff();
-  const [rows, networks, activeMembers, additions] = await Promise.all([
+  const [rows, networks, activeMembers, additions, operatorOut] = await Promise.all([
     adminDeposits(db, status && FILTERS.includes(status) ? status : null),
     listNetworks(db),
     adminActiveMembers(db),
     adminManualAdditions(db),
+    listOperatorWithdrawals(db).catch(() => []), // empty until migration 20261122000200 is applied
   ]);
   const floats = (await operatorFloats(db)).map((f) => ({
     fund: 'operator_float' as const,
@@ -57,6 +59,34 @@ export default async function AdminDepositsPage({ searchParams }: { searchParams
             subtitle="For money a member paid you personally (cash, bank, another wallet). With a funded operator float it goes straight to their available balance; otherwise it is kept as held by you. It shows in their deposit history and under Balance added by admin below. Transfers to the group wallet appear in the table and are assigned there."
           />
           <ManualDepositForm members={members} floats={can(staff.roles, 'balance.adjust') ? floats : []} />
+        </Card>
+      ) : null}
+      {can(staff.roles, 'balance.adjust') ? (
+        <Card className="mb-6">
+          <CardHeader
+            title="Operator withdrawal"
+            subtitle="Your own money sent out of the group wallet (for example a test transfer sent back). Paste the transaction hash: the amount and destination are read from the chain and booked against your operator float, never against members' money. First add the matching incoming receipt to the operator account below."
+          />
+          <OperatorWithdrawalForm networks={networks.map((n) => ({ id: n.id, name: n.name }))} />
+          {operatorOut.length ? (
+            <div className="mt-4">
+              <Table head={['Recorded', 'Amount', 'To', 'Tx', 'Status', 'Reason']}>
+                {operatorOut.map((o) => (
+                  <tr key={o.id}>
+                    <Td className="text-fg-muted">{dateTime(o.created_at)}</Td>
+                    <Td><Money value={BigInt(o.amount_base)} decimals={Number(o.decimals)} symbol={o.symbol} /></Td>
+                    <Td><Mono>{shortHash(o.destination)}</Mono></Td>
+                    <Td><Mono>{shortHash(o.tx_hash)}</Mono></Td>
+                    <Td>
+                      <Badge tone={o.status === 'posted' ? 'success' : o.status === 'pending' ? 'warn' : 'neutral'}>{o.status}</Badge>
+                      {o.error ? <span className="block text-xs text-fg-muted">{o.error}</span> : null}
+                    </Td>
+                    <Td className="max-w-xs">{o.reason}</Td>
+                  </tr>
+                ))}
+              </Table>
+            </div>
+          ) : null}
         </Card>
       ) : null}
       <Card className="mb-6">

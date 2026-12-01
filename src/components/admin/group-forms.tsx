@@ -130,6 +130,44 @@ export function AllocationForm({ depositId, amountBase, decimals, members }: { d
   );
 }
 
+/** Record operator money sent out of the group wallet (a test returned, float moved elsewhere) from its tx hash. */
+export function OperatorWithdrawalForm({ networks }: { networks: { id: number; name: string }[] }) {
+  const router = useRouter();
+  const [networkId, setNetworkId] = useState(networks[0]?.id ?? 0);
+  const [txHash, setTxHash] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function submit() {
+    setBusy(true);
+    setMsg(null);
+    const r = await apiPost('/api/admin/operator-withdrawals', { action: 'record', networkId, txHash, reason });
+    setBusy(false);
+    if (!r.ok) setMsg({ ok: false, text: r.error ?? 'Failed' });
+    else {
+      setMsg({ ok: true, text: 'Verified on chain. It is booked against your operator float.' });
+      setTxHash('');
+      setReason('');
+      router.refresh();
+    }
+  }
+  return (
+    <div className="space-y-2">
+      {networks.length > 1 ? (
+        <select aria-label="Network" className="h-9 rounded-xl border border-line bg-white px-2 text-sm" value={networkId} onChange={(e) => setNetworkId(Number(e.target.value))}>
+          {networks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+        </select>
+      ) : null}
+      <Input aria-label="Transaction hash" value={txHash} onChange={(e) => setTxHash(e.target.value)} placeholder="0x… hash of the transfer out of the group wallet" spellCheck={false} className="font-mono text-xs" />
+      <Textarea aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="e.g. Test transfer of 12 USDT sent back to my own wallet" />
+      <Button className="h-8 px-3 text-xs" disabled={busy || reason.trim().length < 10 || !/^0x[0-9a-fA-F]{64}$/.test(txHash.trim())} onClick={submit}>
+        {busy ? '…' : 'Record operator withdrawal'}
+      </Button>
+      {msg ? <Notice tone={msg.ok ? 'success' : 'danger'}>{msg.text}</Notice> : null}
+    </div>
+  );
+}
+
 /** Record the hash of a payout sent from the group wallet, or decline to send it. */
 export function ManualPayoutForm({ withdrawalId }: { withdrawalId: string }) {
   const router = useRouter();

@@ -12,6 +12,7 @@ export const QUEUES = {
   correctionPost: 'correction.post',
   referralRewards: 'referral.rewards',
   adjustmentPost: 'adjustment.post',
+  operatorWithdrawalPost: 'operator_withdrawal.post',
   returnsProcess: 'returns.process',
   treasurySweep: 'treasury.sweep',
   tradesImport: 'trades.import',
@@ -35,6 +36,7 @@ export interface JobPayloads {
   'correction.post': { correctionId: string };
   'referral.rewards': Record<string, never>;
   'adjustment.post': { adjustmentId: string };
+  'operator_withdrawal.post': { id: string };
   'returns.process': Record<string, never>;
   'treasury.sweep': { networkId: number };
   'trades.import': { poolId: number };
