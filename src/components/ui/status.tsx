@@ -63,6 +63,10 @@ export const EVENT_LABELS: Record<string, string> = {
   referral_reward: 'Referral reward',
   manual_adjustment: 'Adjusted by administrator',
   referral_bonus: 'Referral bonus',
+  program_reward: 'Matching & rank reward',
+  return_accrual: 'Daily return accrued',
+  return_payable: 'Daily return due',
+  return_settled: 'Daily return credited',
   income_correction: 'Income corrected by administrator',
   reversal: 'Correction (reversal)',
 };

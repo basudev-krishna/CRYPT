@@ -11,7 +11,6 @@ import { Stat } from '@/components/app/stat';
 import { NoteAction, ActionButton } from '@/components/app/actions';
 import { ApprovalQueue } from '@/components/admin/approval-queue';
 import { ShareBars, SignupBars } from '@/components/charts/value-chart';
-import { Reveal, Stagger, StaggerItem } from '@/components/ui/motion';
 import { baseToChart, dateTime } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Staff console' };
@@ -43,13 +42,13 @@ export default async function AdminOverviewPage() {
 
   return (
     <>
-      <Reveal>
+      <div>
         <PageHeader
           title="Operations overview"
           description="Ledger-derived platform position, live queues and emergency controls. Amounts in tUSDT, 2 dp."
           actions={can(staff.roles, 'jobs.trigger') ? <><ActionButton url="/api/admin/jobs" body={{ job: 'sync' }} variant="primary">Sync &amp; process now</ActionButton><ActionButton url="/api/admin/jobs" body={{ job: 'reconciliation' }}>Run reconciliation</ActionButton></> : undefined}
         />
-      </Reveal>
+      </div>
 
       {o.controls.some((c) => c.enabled) ? (
         <div className="mb-6">
@@ -61,25 +60,25 @@ export default async function AdminOverviewPage() {
         </div>
       ) : null}
 
-      <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StaggerItem>
-          <Link href="/admin/approvals" className="block">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div>
+          <Link href="/admin/approvals" className="block h-full">
             <Stat emphasis icon={UserCheck} label="Awaiting approval" value={signups.pending} sub={signups.oldestPending ? `Oldest since ${dateTime(signups.oldestPending)}` : 'Queue is clear'} />
           </Link>
-        </StaggerItem>
-        <StaggerItem>
+        </div>
+        <div>
           <Stat icon={Users} label="Members" value={o.users} />
-        </StaggerItem>
-        <StaggerItem>
+        </div>
+        <div>
           <Stat icon={ArrowDownToLine} label="Credited deposits" value={o.depositsCredited} sub={<><Money value={o.depositsCreditedSum} decimals={DEC} /> · {o.depositsOpen} open</>} />
-        </StaggerItem>
-        <StaggerItem>
+        </div>
+        <div>
           <Stat icon={ArrowUpFromLine} label="Pending withdrawals" value={o.withdrawalsOpen} sub={<><Money value={o.withdrawalsOpenSum} decimals={DEC} /> · {o.withdrawalsReview} awaiting review</>} />
-        </StaggerItem>
-      </Stagger>
+        </div>
+      </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <Reveal className="xl:col-span-2">
+        <div className="xl:col-span-2">
           <Card className="h-full">
             <CardHeader
               title={<span className="flex items-center gap-2">Sign-up approvals {signups.pending > 0 ? <Badge tone="warn">{signups.pending} waiting</Badge> : <Badge tone="success">clear</Badge>}</span>}
@@ -88,17 +87,17 @@ export default async function AdminOverviewPage() {
             />
             <ApprovalQueue rows={queue} canDecide={can(staff.roles, 'user.approve')} compact />
           </Card>
-        </Reveal>
-        <Reveal delay={0.08}>
+        </div>
+        <div>
           <Card className="h-full">
             <CardHeader title="New sign-ups" subtitle="Per day, last 14 days (UTC). Hover a bar for the count." />
             <SignupBars data={signups.daily} />
           </Card>
-        </Reveal>
+        </div>
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <Reveal className="xl:col-span-2">
+        <div className="xl:col-span-2">
           <Card className="h-full">
             <CardHeader
               title={<span className="flex items-center gap-2"><Scale size={16} className="text-accent" aria-hidden /> Platform position</span>}
@@ -109,11 +108,11 @@ export default async function AdminOverviewPage() {
             <div className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
               <div>
                 <p className="text-xs text-fg-muted">Surplus</p>
-                <p className="font-heading text-lg"><Money value={surplus} decimals={DEC} signed colored /></p>
+                <p className="text-lg font-semibold"><Money value={surplus} decimals={DEC} signed colored /></p>
               </div>
               <div>
                 <p className="text-xs text-fg-muted">Portfolio NAV</p>
-                <p className="font-heading text-lg">{o.nav ? <Money value={o.nav.nav} decimals={DEC} /> : '—'}</p>
+                <p className="text-lg font-semibold">{o.nav ? <Money value={o.nav.nav} decimals={DEC} /> : '—'}</p>
               </div>
               <div>
                 <p className="text-xs text-fg-muted">Realized · unrealized</p>
@@ -122,8 +121,8 @@ export default async function AdminOverviewPage() {
             </div>
             {o.lastValuation?.status === 'failed' ? <div className="mt-4"><Notice tone="warn" title="Latest valuation failed">{o.lastValuation.failure_reason} at {dateTime(o.lastValuation.valued_at)}</Notice></div> : null}
           </Card>
-        </Reveal>
-        <Reveal delay={0.08}>
+        </div>
+        <div>
           <Card className="h-full">
             <CardHeader
               title={<span className="flex items-center gap-2"><AlertTriangle size={16} className="text-warn" aria-hidden /> Open risk events</span>}
@@ -146,7 +145,7 @@ export default async function AdminOverviewPage() {
                 );
               })}
             </ul>
-            <div className="mt-5 flex items-center justify-between rounded-xl bg-surface-3/60 px-3 py-2.5 text-sm">
+            <div className="mt-5 flex items-center justify-between border-t border-line pt-4 text-sm">
               <span className="flex items-center gap-2 text-fg-muted"><ShieldCheck size={15} aria-hidden /> Reconciliation</span>
               <span className="flex items-center gap-2">
                 <Badge tone={reconTone}>{o.reconciliation?.status ?? 'never run'}</Badge>
@@ -154,11 +153,11 @@ export default async function AdminOverviewPage() {
               </span>
             </div>
           </Card>
-        </Reveal>
+        </div>
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Reveal>
+        <div>
           <Card className="h-full">
             <CardHeader title={<span className="flex items-center gap-2"><RefreshCw size={16} className="text-accent" aria-hidden /> Jobs</span>} subtitle="Run a background job now instead of waiting for the schedule" />
             <div className="flex flex-wrap gap-2">
@@ -168,13 +167,13 @@ export default async function AdminOverviewPage() {
             </div>
             <p className="mt-4 flex items-center gap-2 text-xs text-fg-subtle"><Landmark size={13} aria-hidden /> Fee revenue to date: <Money value={o.feeRevenue} decimals={DEC} /></p>
           </Card>
-        </Reveal>
-        <Reveal delay={0.08}>
+        </div>
+        <div>
           <Card className="h-full">
             <CardHeader title="Emergency controls" subtitle="Any on-duty staff can pause. Resuming requires a different administrator (four-eyes)." />
             <div className="space-y-3">
               {o.controls.map((c) => (
-                <details key={c.key} className="group rounded-2xl border border-line bg-white/60 p-3 open:bg-white">
+                <details key={c.key} className="group rounded-lg border border-line p-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-sm">
                     <span className="flex items-center gap-2 capitalize">
                       {c.enabled ? <PauseCircle size={16} className="text-loss" aria-hidden /> : <PlayCircle size={16} className="text-gain" aria-hidden />}
@@ -194,7 +193,7 @@ export default async function AdminOverviewPage() {
               ))}
             </div>
           </Card>
-        </Reveal>
+        </div>
       </div>
     </>
   );

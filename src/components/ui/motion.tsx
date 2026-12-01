@@ -39,7 +39,7 @@ export function StaggerItem({ children, className }: { children: ReactNode; clas
 export function PageTransition({ children }: { children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }}>
+      <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: EASE }}>
         {children}
       </motion.div>
     </MotionConfig>

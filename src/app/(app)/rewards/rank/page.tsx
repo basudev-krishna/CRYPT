@@ -6,13 +6,33 @@ import { memberProgramOverview } from '@/server/referrals/program';
 import { rankProgress, usdFixed } from '@/server/referrals/program-math';
 import { Badge, Card, CardHeader, EmptyState, Mono, Table, Td } from '@/components/ui/primitives';
 import { Money } from '@/components/ui/money';
-import { ReferralRewardStatus } from '@/components/ui/referral-stage';
 import { Stat } from '@/components/app/stat';
 import { Progress, RewardsHeader, Usd } from '@/components/app/rewards-parts';
 import { dateTime } from '@/lib/format';
-import { ClaimRewardButton } from '@/components/app/actions';
 
 export const metadata: Metadata = { title: 'Rank' };
+
+/** Illustrative per-day income ranges published in d.pdf (Page 12). */
+const DAILY_INCOME_BY_RANK: Record<string, string> = {
+  E1: '$2 to $3',
+  E2: '$10 to $20',
+  E3: '$50 to $70',
+  E4: '$100 to $200',
+  E5: '$300 to $400',
+  E6: '$500 to $700',
+  E7: '$800 to $1,000',
+  Prince: '$1,300 to $1,500',
+  King: '$2,000 to $2,500',
+  Emperor: '$4,000 to $6,000',
+};
+
+const RANK_REWARD_STATUS = {
+  pending: { tone: 'success', label: 'Added to balance' },
+  approved: { tone: 'success', label: 'Added to balance' },
+  posted: { tone: 'success', label: 'Paid to available' },
+  rejected: { tone: 'danger', label: 'Rejected' },
+  cancelled: { tone: 'danger', label: 'Cancelled' },
+} as const;
 
 export default async function RankPage() {
   const user = await pageUser();
@@ -27,7 +47,7 @@ export default async function RankPage() {
 
       <div className="grid gap-6 md:grid-cols-3">
         <Stat label="Current rank" value={progress.current ?? '—'} emphasis={progress.current !== null} sub={progress.next ? `Next: ${progress.next.code}` : 'Top rank reached'} />
-        <Stat label="Ranks reached" value={achieved.size} sub={`of ${program.ranks.levels.length}`} />
+        <Stat label="Ranks reached" value={achieved.size} sub={`of ${program.ranks.levels.length} · ${program.ranks.rewards_enabled ? 'Rank rewards active' : 'Rank rewards off'}`} />
         <Stat label="Self investment" value={<Usd value={v.self} />} sub="Your own deposits, on the platform and handed to the team" />
       </div>
 
@@ -73,12 +93,13 @@ export default async function RankPage() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Ranks" subtitle="Ranks are reached in order and kept permanently. A rank reached while rank rewards are off is not paid later." />
+        <CardHeader title="Ranks" subtitle="Ranks update automatically when your left team, right team, and self investment meet each tier and are kept permanently." />
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           {program.ranks.levels.map((r) => {
             const at = achieved.get(r.code);
+            const dailyIncome = DAILY_INCOME_BY_RANK[r.code];
             return (
-              <li key={r.code} className={`rounded-2xl p-4 ring-1 ${at ? 'bg-gain/[0.06] ring-gain/30' : 'bg-surface-3/50 ring-black/5'}`}>
+              <li key={r.code} className={`rounded-lg p-4 border ${at ? 'bg-gain/[0.06] border-gain/30' : 'bg-surface-2 border-line'}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-heading text-lg">{r.code}</span>
                   {at ? <Badge tone="success" title={dateTime(at)}>Reached</Badge> : null}
@@ -97,6 +118,12 @@ export default async function RankPage() {
                       <dd className="font-medium"><Usd value={usdFixed(value)} /></dd>
                     </div>
                   ))}
+                  {dailyIncome ? (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-fg-muted">Per day income</dt>
+                      <dd className="font-medium">{dailyIncome}</dd>
+                    </div>
+                  ) : null}
                 </dl>
               </li>
             );
@@ -105,18 +132,20 @@ export default async function RankPage() {
       </Card>
 
       <Card className="mt-6">
-        <CardHeader title={`Rank rewards (${rewards.length})`} subtitle="Shown here first; claim each one to have it paid to your available balance after approval." />
-        <Table head={['Recorded', 'Rank', 'Amount', 'Status', 'Paid', '']} empty={rewards.length ? null : <EmptyState title="No rank rewards yet" />}>
-          {rewards.map((r) => (
-            <tr key={r.id}>
-              <Td className="text-fg-muted">{dateTime(r.created_at)}</Td>
-              <Td>Rank {r.rank_code}</Td>
-              <Td><Money value={r.amount_base} decimals={Number(r.decimals)} symbol={r.symbol} /></Td>
-              <Td><ReferralRewardStatus status={r.status} claimed={Boolean(r.claimed_at)} /></Td>
-              <Td className="text-fg-muted">{r.posted_at ? dateTime(r.posted_at) : '—'}</Td>
-              <Td>{!r.claimed_at && (r.status === 'pending' || r.status === 'approved') ? <ClaimRewardButton kind="program" rewardId={r.id} /> : null}</Td>
-            </tr>
-          ))}
+        <CardHeader title={`Rank rewards (${rewards.length})`} subtitle="Automatically added to your balance and transaction history when each rank is reached." />
+        <Table head={['Recorded', 'Rank', 'Amount', 'Status', 'Credited']} empty={rewards.length ? null : <EmptyState title="No rank rewards yet" />}>
+          {rewards.map((r) => {
+            const st = RANK_REWARD_STATUS[r.status] ?? { tone: 'neutral' as const, label: r.status };
+            return (
+              <tr key={r.id}>
+                <Td className="text-fg-muted">{dateTime(r.created_at)}</Td>
+                <Td>Rank {r.rank_code}</Td>
+                <Td><Money value={r.amount_base} decimals={Number(r.decimals)} symbol={r.symbol} maxFraction={6} /></Td>
+                <Td><Badge tone={st.tone}>{st.label}</Badge></Td>
+                <Td className="text-fg-muted">{dateTime(r.posted_at ?? r.created_at)}</Td>
+              </tr>
+            );
+          })}
         </Table>
       </Card>
     </>

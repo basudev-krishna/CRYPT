@@ -127,18 +127,15 @@ export default async function RewardTreasuryPage() {
               <Td className="text-xs text-fg-muted">
                 {r.kind === 'matching' && r.base_amount ? (
                   <>
-                    {(r.rate_bps ?? 0) / 100}% of <Money value={r.base_amount} decimals={Number(r.decimals)} /> earned by <Mono>{r.source_code}</Mono>
+                    {(r.rate_bps ?? 0) / 100}% of <Money value={r.base_amount} decimals={Number(r.decimals)} maxFraction={6} /> earned by <Mono>{r.source_code}</Mono>
                   </>
                 ) : (
                   'Listed rank bonus'
                 )}
               </Td>
-              <Td><Money value={r.amount_base} decimals={Number(r.decimals)} symbol={r.symbol} /></Td>
+              <Td><Money value={r.amount_base} decimals={Number(r.decimals)} symbol={r.symbol} maxFraction={6} /></Td>
               <Td>
                 <ReferralRewardStatus status={r.status} />
-                {r.status === 'pending' || r.status === 'approved' ? (
-                  <p className="mt-1 text-xs text-fg-muted">{r.claimed_at ? 'Claimed by the member' : 'Not claimed yet: paid only after the member claims it'}</p>
-                ) : null}
                 {r.error ? <p className="mt-1 text-xs text-loss">{r.error}</p> : null}
                 {r.review_note ? <p className="mt-1 text-xs text-fg-muted">{r.review_note}</p> : null}
               </Td>

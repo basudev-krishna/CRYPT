@@ -388,8 +388,7 @@ export async function postProgramReward(db: Db, rewardId: string, actor: Actor):
     return 'deferred';
   };
   if (await isControlEnabled(db, 'allocations_paused')) return 'deferred';
-  // Paid only once the member has claimed it.
-  if (!(await one<{ c: boolean }>(db, `select ${PROGRAM_CLAIMED_SQL} is not null as c from public.program_rewards r where r.id = $1`, [r.id])).c) return 'deferred';
+  // Program rewards (matching and rank) are automatic and do not wait for a manual claim.
   if (r.source_entry_id && (await one<{ v: boolean }>(db, `select ${reversedSql('$1::bigint')} as v`, [r.source_entry_id])).v) {
     await db.query("update public.program_rewards set status = 'cancelled', error = 'the matched earning was reversed' where id = $1", [r.id]);
     await recordAudit(db, actor, 'program.reward_cancelled', { type: 'program_reward', id: r.id }, { reason: 'source reversed' });
@@ -421,7 +420,7 @@ export async function postProgramReward(db: Db, rewardId: string, actor: Actor):
 }
 
 export async function listApprovedProgramRewardIds(db: Db): Promise<string[]> {
-  return (await many<{ id: string }>(db, `select r.id from public.program_rewards r where r.status = 'approved' and ${PROGRAM_CLAIMED_SQL} is not null order by r.reviewed_at limit 100`)).map((r) => r.id);
+  return (await many<{ id: string }>(db, `select r.id from public.program_rewards r where r.status = 'approved' order by r.reviewed_at limit 100`)).map((r) => r.id);
 }
 
 // -----------------------------------------------------------------------------
@@ -502,13 +501,56 @@ export interface ProgramRewardView {
 const REWARD_COLUMNS = `r.id, r.kind, r.amount_base::text, t.symbol, t.decimals, r.level, r.rate_bps, r.base_amount::text, r.rank_code,
   s.member_code as source_code, r.status, r.error, r.created_at, r.posted_at, r.entry_id::text, (to_jsonb(r) ->> 'claimed_at') as claimed_at`;
 
-export async function listProgramRewards(db: Db, userId: string): Promise<ProgramRewardView[]> {
+export async function listProgramRewards(db: Db, userId: string, limit = 200): Promise<ProgramRewardView[]> {
   return many<ProgramRewardView>(
     db,
     `select ${REWARD_COLUMNS} from public.program_rewards r join public.supported_tokens t on t.id = r.token_id
        left join public.user_profiles s on s.user_id = r.source_user_id
-      where r.beneficiary_user_id = $1 order by r.created_at desc limit 200`,
-    [userId],
+      where r.beneficiary_user_id = $1 order by r.created_at desc, r.id desc limit $2`,
+    [userId, limit],
+  );
+}
+
+export interface MatchingTotals {
+  /** Earned rewards awaiting pool payout ('pending' | 'approved'): added to total balance, not yet in user_cash. */
+  open: bigint;
+  /** Rewards already posted to user_cash ('posted'). */
+  posted: bigint;
+  /** All earned rewards (open + posted). */
+  total: bigint;
+  /** Total number of non-cancelled/non-rejected rewards. */
+  count: number;
+}
+
+/** Exact sum and count of program rewards (matching or all kinds) for one member. */
+export async function matchingTotals(db: Db, userId: string, tokenId?: number, kind: 'matching' | 'all' = 'matching'): Promise<MatchingTotals> {
+  const row = await one<{ open_sum: string; posted_sum: string; cnt: number }>(
+    db,
+    `select coalesce(sum(amount_base) filter (where status in ('pending', 'approved')), 0)::text as open_sum,
+            coalesce(sum(amount_base) filter (where status = 'posted'), 0)::text as posted_sum,
+            count(*) filter (where status in ('pending', 'approved', 'posted'))::int as cnt
+       from public.program_rewards
+      where beneficiary_user_id = $1
+        and ($3 = 'all' or kind = 'matching')
+        and ($2::smallint is null or token_id = $2)`,
+    [userId, tokenId ?? null, kind],
+  );
+  const open = parseBase(row.open_sum);
+  const posted = parseBase(row.posted_sum);
+  return { open, posted, total: open + posted, count: row.cnt };
+}
+
+/** Unposted matching/rank rewards for history/activity views (posted ones already appear in journal_entries). */
+export async function listUnpostedMatchingRewards(db: Db, userId: string, limit = 100, includeRank = false): Promise<ProgramRewardView[]> {
+  return many<ProgramRewardView>(
+    db,
+    `select ${REWARD_COLUMNS} from public.program_rewards r join public.supported_tokens t on t.id = r.token_id
+       left join public.user_profiles s on s.user_id = r.source_user_id
+      where r.beneficiary_user_id = $1
+        and ($3::boolean or r.kind = 'matching')
+        and r.status in ('pending', 'approved')
+      order by r.created_at desc, r.id desc limit $2`,
+    [userId, limit, includeRank],
   );
 }
 
@@ -606,7 +648,7 @@ export async function correctRank(
 /** Everything the member rewards page shows, from the database (never client input). */
 export async function memberProgramOverview(db: Db, userId: string) {
   const { params: program, version } = await effectiveProgram(db);
-  const [vols, ranks, profile, direct, placement, rewards, history] = await Promise.all([
+  const [vols, ranks, profile, direct, placement, rewards, storedHistory, corrections] = await Promise.all([
     memberVolumes(db, [userId]),
     highestRanks(db, [userId], program.ranks.levels),
     one<{ account_status: string }>(db, 'select account_status::text from public.user_profiles where user_id = $1', [userId]),
@@ -619,9 +661,28 @@ export async function memberProgramOverview(db: Db, userId: string) {
     ),
     listProgramRewards(db, userId),
     rankHistory(db, userId),
+    many<{ rank_code: string }>(db, 'select distinct rank_code from public.rank_corrections where user_id = $1', [userId]),
   ]);
   const volumes = vols.get(userId) ?? { left: 0n, right: 0n, self: 0n, leftCount: 0, rightCount: 0 };
-  const highest = ranks.get(userId) ?? 0;
+  const corrected = new Set(corrections.map((c) => c.rank_code));
+  const heldCodes = new Set(storedHistory.map((h) => h.rank_code));
+  const history = [...storedHistory];
+  let highest = ranks.get(userId) ?? 0;
+  // Reflect newly qualified ranks immediately from live volumes while respecting admin rank corrections.
+  if (profile.account_status === 'active') {
+    for (const code of ranksMet(volumes, program.ranks.levels)) {
+      if (heldCodes.has(code) || corrected.has(code)) continue;
+      history.push({
+        rank_code: code,
+        achieved_at: new Date(),
+        source: 'achieved',
+        left_volume: volumes.left.toString(),
+        right_volume: volumes.right.toString(),
+        self_volume: volumes.self.toString(),
+      });
+      highest = Math.max(highest, rankOrder(code, program.ranks.levels));
+    }
+  }
   return {
     program,
     version,

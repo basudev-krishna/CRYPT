@@ -4,6 +4,7 @@ import { pageUser } from '@/server/http/auth';
 import { webDb } from '@/server/db';
 import { listActiveTokens, listActivity } from '@/server/queries/user';
 import { memberHolding, microToBase } from '@/server/offchain/holdings';
+import { listUnpostedMatchingRewards } from '@/server/referrals/program';
 import { maybeOne } from '@/server/db-core';
 import { heldLabel } from '@/components/ui/offchain';
 import { Card, EmptyState, Mono, PageHeader, Table, Td } from '@/components/ui/primitives';
@@ -18,14 +19,15 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const { before } = await searchParams;
   const db = webDb();
   const cursor = before && /^\d+$/.test(before) ? before : undefined;
-  const [items, tokens, holding, upper] = await Promise.all([
+  const [items, tokens, holding, matching, upper] = await Promise.all([
     listActivity(db, user.id, 50, cursor),
     listActiveTokens(db),
     memberHolding(db, user.id),
+    listUnpostedMatchingRewards(db, user.id, 200, true).catch(() => []),
     cursor ? maybeOne<{ posted_at: Date }>(db, 'select posted_at from public.journal_entries where id = $1', [cursor]) : Promise.resolve(null),
   ]);
   const dec = tokens[0]?.decimals ?? 6;
-  // Entries the administrator recorded, shown in the same date window as this page of ledger entries.
+  // Entries the administrator recorded and matching rewards, shown in the same date window as this page of ledger entries.
   const full = items.length === 50;
   const lowerAt = full ? new Date(items[items.length - 1]!.postedAt).getTime() : -Infinity;
   const upperAt = upper ? new Date(upper.posted_at).getTime() : Infinity;
@@ -55,10 +57,40 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         reserved: 0n,
         ref: 'By administrator',
       })),
+    ...matching
+      .filter((m) => {
+        const t = new Date(m.created_at).getTime();
+        return t >= lowerAt && t < upperAt;
+      })
+      .map((m) => {
+        if (m.kind === 'rank') {
+          return {
+            key: `m:${m.id}`,
+            at: new Date(m.created_at),
+            label: 'Rank bonus',
+            description: `Rank ${m.rank_code ?? '—'} bonus`,
+            cash: BigInt(m.amount_base),
+            pending: 0n,
+            reserved: 0n,
+            ref: 'Rank',
+          };
+        }
+        const ratePct = m.rate_bps !== null ? `${(m.rate_bps / 100).toFixed(m.rate_bps % 100 === 0 ? 0 : 2)}%` : '';
+        return {
+          key: `m:${m.id}`,
+          at: new Date(m.created_at),
+          label: 'Matching bonus',
+          description: `Level ${m.level ?? '—'}${ratePct ? ` (${ratePct})` : ''}${m.source_code ? ` from ${m.source_code}` : ''}`,
+          cash: BigInt(m.amount_base),
+          pending: 0n,
+          reserved: 0n,
+          ref: 'Matching',
+        };
+      }),
   ].sort((x, y) => y.at.getTime() - x.at.getTime());
   return (
     <>
-      <PageHeader title="Transactions" description="Every entry affecting your account, including deposits, rewards and balance changes recorded by the administrator. Entries are immutable; corrections appear as separate entries." />
+      <PageHeader title="Transactions" description="Every entry affecting your account, including deposits, matching bonuses, rewards and balance changes recorded by the administrator. Entries are immutable; corrections appear as separate entries." />
       <Card>
         <Table head={['Date', 'Event', 'Description', 'Amount', 'Pending investment', 'Reserved', 'Entry']} empty={rows.length ? null : <EmptyState title="No transactions yet" />}>
           {rows.map((a) => (
@@ -66,9 +98,9 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(a.at)}</Td>
               <Td>{a.label}</Td>
               <Td className="max-w-xs truncate text-fg-muted" title={a.description}>{a.description}</Td>
-              <Td>{a.cash !== 0n ? <Money value={a.cash} decimals={dec} signed colored /> : ''}</Td>
-              <Td>{a.pending !== 0n ? <Money value={a.pending} decimals={dec} signed /> : ''}</Td>
-              <Td>{a.reserved !== 0n ? <Money value={a.reserved} decimals={dec} signed /> : ''}</Td>
+              <Td>{a.cash !== 0n ? <Money value={a.cash} decimals={dec} signed colored maxFraction={6} /> : ''}</Td>
+              <Td>{a.pending !== 0n ? <Money value={a.pending} decimals={dec} signed maxFraction={6} /> : ''}</Td>
+              <Td>{a.reserved !== 0n ? <Money value={a.reserved} decimals={dec} signed maxFraction={6} /> : ''}</Td>
               <Td><Mono>{a.ref}</Mono></Td>
             </tr>
           ))}

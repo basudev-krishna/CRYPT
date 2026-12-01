@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, Inter_Tight, JetBrains_Mono } from 'next/font/google';
+import { Suspense } from 'react';
 import './globals.css';
+import { NavProgress } from '@/components/ui/nav-progress';
 import { realFundsActive } from '@/server/phase-guard';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
@@ -26,6 +28,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${inter.variable} ${mono.variable} ${display.variable}`}>
       <body className="min-h-screen" style={{ fontFamily: 'var(--font-inter), var(--font-sans)' }}>
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         <EnvironmentBanner />
         {children}
       </body>

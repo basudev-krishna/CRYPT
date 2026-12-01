@@ -1,35 +1,60 @@
 import type { Metadata } from 'next';
 import { pageUser } from '@/server/http/auth';
 import { webDb } from '@/server/db';
-import { memberProgramOverview } from '@/server/referrals/program';
+import { matchingTotals, memberProgramOverview } from '@/server/referrals/program';
 import { getDashboard, getRewardIncome } from '@/server/queries/user';
 import { memberHolding, MICRO_DECIMALS, microToBase } from '@/server/offchain/holdings';
+import { memberReturns } from '@/server/returns/service';
 import { usdFixed } from '@/server/referrals/program-math';
 import { Badge, Card, CardHeader, EmptyState, Mono, Table, Td } from '@/components/ui/primitives';
 import { Money } from '@/components/ui/money';
-import { ReferralRewardStatus } from '@/components/ui/referral-stage';
 import { Stat } from '@/components/app/stat';
 import { pct, Progress, RewardsHeader, share, Usd } from '@/components/app/rewards-parts';
 import { dateTime } from '@/lib/format';
-import { ClaimRewardButton } from '@/components/app/actions';
 import { teamBusiness } from '@/server/referrals/business';
 import { TotalBusinessCard } from '@/components/app/business-card';
 
 export const metadata: Metadata = { title: 'Matching bonus' };
 
+const MATCHING_STATUS = {
+  pending: { tone: 'success', label: 'Added to balance' },
+  approved: { tone: 'success', label: 'Added to balance' },
+  posted: { tone: 'success', label: 'Paid to available' },
+  rejected: { tone: 'danger', label: 'Rejected' },
+  cancelled: { tone: 'danger', label: 'Cancelled' },
+} as const;
+
 export default async function MatchingPage() {
   const user = await pageUser();
   const db = webDb();
-  const [o, d, holding, business] = await Promise.all([memberProgramOverview(db, user.id), getDashboard(db, user.id), memberHolding(db, user.id), teamBusiness(db, [user.id])]);
-  const income = d.token ? await getRewardIncome(db, user.id, d.token.id) : 0n;
+  const [o, d, holding, business, returns] = await Promise.all([
+    memberProgramOverview(db, user.id),
+    getDashboard(db, user.id),
+    memberHolding(db, user.id),
+    teamBusiness(db, [user.id]),
+    memberReturns(db, user.id).catch((err: { code?: string }) => {
+      if (err.code === '42P01' || err.code === '42703') return { subscriptions: [], accruals: [], totals: [] };
+      throw err;
+    }),
+  ]);
+  const [income, matching] = await Promise.all([
+    d.token ? getRewardIncome(db, user.id, d.token.id) : Promise.resolve(0n),
+    matchingTotals(db, user.id, d.token?.id),
+  ]);
   const dec = d.token?.decimals ?? 6;
   const sym = d.token?.symbol ?? 'USDT';
   const { program, volumes: v } = o;
   const held = holding && holding.balance > 0n ? microToBase(holding.balance, dec) : 0n;
+  const rt = returns.totals.find((t) => Number(t.token_id) === d.token?.id) ?? returns.totals[0];
+  const planPrincipal = rt ? BigInt(rt.principal) + BigInt(rt.offline_unheld) : 0n;
+  const returnsOwed = rt ? BigInt(rt.accrued) + BigInt(rt.payable) : 0n;
   const rewards = o.rewards.filter((r) => r.kind === 'matching');
   // Matching bonuses the administrator added by hand (held with them, not withdrawable).
   const manual = (holding?.entries ?? []).filter((e) => e.category === 'matching_bonus');
   const manualTotal = manual.filter((e) => !e.reversed).reduce((s, e) => s + e.amountMicro, 0n);
+  const matchingEarnedTotal = matching.total + microToBase(manualTotal, dec);
+  const totalBalance = d.totalAccountValue + held + planPrincipal + returnsOwed + matching.open;
+  const totalIncome = income + matching.open;
   return (
     <>
       <RewardsHeader title="Matching bonus" />
@@ -37,7 +62,11 @@ export default async function MatchingPage() {
       <div className="grid gap-6 md:grid-cols-3">
         <Stat label="Left team" value={v.leftCount} sub={<>Volume <Usd value={v.left} /></>} />
         <Stat label="Right team" value={v.rightCount} sub={<>Volume <Usd value={v.right} /></>} />
-        <Stat label="Matching bonus added for you" value={<Money value={manualTotal} decimals={MICRO_DECIMALS} symbol="USDT" />} sub="Held with the administrator" />
+        <Stat
+          label="Matching bonus earned"
+          value={<Money value={matchingEarnedTotal} decimals={dec} symbol={sym} maxFraction={6} />}
+          sub="Automatically added to your balance"
+        />
       </div>
 
       <TotalBusinessCard className="mt-6" business={business.get(user.id) ?? { left: 0n, right: 0n, own: 0n, leftCount: 0, rightCount: 0 }} />
@@ -46,20 +75,20 @@ export default async function MatchingPage() {
         <Card>
           <CardHeader
             title="Minimum matching amount"
-            subtitle="A threshold on each side's operator-funded volume before matching can pay you. It is not a deposit requirement and not a guarantee of payment."
+            subtitle="A threshold on each side's team business volume before matching earns on your downline."
           />
           <dl className="mb-5 grid gap-3 sm:grid-cols-3">
             {(
               [
-                ['Total balance', d.totalAccountValue + held, held > 0n ? 'Includes money held by the administrator' : 'Your whole account value'],
-                ['Total income', income, 'All rewards paid to you'],
+                ['Total balance', totalBalance, held > 0n ? 'Includes held principal, returns & matching' : 'Your whole account value'],
+                ['Total income', totalIncome, 'All rewards & matching earned'],
                 ['Available to withdraw', d.available, 'Ready to withdraw now'],
               ] as const
             ).map(([label, amount, hint]) => (
-              <div key={label} className="rounded-xl bg-surface-3/60 p-3 ring-1 ring-black/5">
+              <div key={label} className="rounded-lg bg-surface-2 p-3 border border-line">
                 <dt className="text-xs text-fg-muted">{label}</dt>
                 <dd className="mt-1 text-base font-semibold">
-                  <Money value={amount} decimals={dec} symbol={sym} />
+                  <Money value={amount} decimals={dec} symbol={sym} maxFraction={6} />
                 </dd>
                 <dd className="mt-0.5 text-[11px] text-fg-subtle">{hint}</dd>
               </div>
@@ -131,21 +160,23 @@ export default async function MatchingPage() {
 
       <Card className="mt-6">
         <CardHeader
-          title={`Matching rewards (${rewards.length})`}
-          subtitle="Calculated by the program from your team's operator-funded earnings and shown here first. Claim each one to have it paid to your available balance after approval."
+          title={`Matching rewards (${matching.count})`}
+          subtitle="Automatically calculated from your team's earnings and added to your balance and transaction history without needing to claim."
         />
-        <Table head={['Recorded', 'Level', 'From', 'Amount', 'Status', 'Paid', '']} empty={rewards.length ? null : <EmptyState title="No matching rewards yet" />}>
-          {rewards.map((r) => (
-            <tr key={r.id}>
-              <Td className="text-fg-muted">{dateTime(r.created_at)}</Td>
-              <Td>Level {r.level} ({pct(r.rate_bps ?? 0)})</Td>
-              <Td>{r.source_code ? <Mono>{r.source_code}</Mono> : '—'}</Td>
-              <Td><Money value={r.amount_base} decimals={Number(r.decimals)} symbol={r.symbol} /></Td>
-              <Td><ReferralRewardStatus status={r.status} claimed={Boolean(r.claimed_at)} /></Td>
-              <Td className="text-fg-muted">{r.posted_at ? dateTime(r.posted_at) : '—'}</Td>
-              <Td>{!r.claimed_at && (r.status === 'pending' || r.status === 'approved') ? <ClaimRewardButton kind="program" rewardId={r.id} /> : null}</Td>
-            </tr>
-          ))}
+        <Table head={['Recorded', 'Level', 'From', 'Amount', 'Status', 'Credited']} empty={rewards.length ? null : <EmptyState title="No matching rewards yet" />}>
+          {rewards.map((r) => {
+            const st = MATCHING_STATUS[r.status] ?? { tone: 'neutral' as const, label: r.status };
+            return (
+              <tr key={r.id}>
+                <Td className="text-fg-muted">{dateTime(r.created_at)}</Td>
+                <Td>Level {r.level} ({pct(r.rate_bps ?? 0)})</Td>
+                <Td>{r.source_code ? <Mono>{r.source_code}</Mono> : '—'}</Td>
+                <Td><Money value={r.amount_base} decimals={Number(r.decimals)} symbol={r.symbol} maxFraction={6} /></Td>
+                <Td><Badge tone={st.tone}>{st.label}</Badge></Td>
+                <Td className="text-fg-muted">{dateTime(r.posted_at ?? r.created_at)}</Td>
+              </tr>
+            );
+          })}
         </Table>
       </Card>
     </>

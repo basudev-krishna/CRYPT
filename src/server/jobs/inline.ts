@@ -104,8 +104,9 @@ export function runJobInline<K extends JobName>(name: K, data: JobPayloads[K]): 
 /** One pass of the worker's whole schedule. */
 export function runAllInline(): Promise<RunSummary> {
   return drain(async (h) => {
-    await h.tick('fast');
+    // Mature today's daily returns (medium) before detecting matching bonuses (fast).
     await h.tick('medium');
+    await h.tick('fast');
     await h.tick('slow');
   });
 }

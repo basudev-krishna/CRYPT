@@ -2,7 +2,6 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
-import { motion } from 'framer-motion';
 import {
   Briefcase,
   ArrowLeftRight,
@@ -56,24 +55,60 @@ export const NAV_ICONS = {
 } satisfies Record<string, LucideIcon>;
 export type NavIcon = keyof typeof NAV_ICONS;
 
-export function isActive(path: string, href: string) {
-  return path === href || (href !== '/admin' && href !== '/dashboard' && path.startsWith(href + '/'));
+export type NavItem = { href: string; label: string; icon: NavIcon };
+export type NavSection = { title?: string; items: NavItem[] };
+
+function matches(path: string, href: string) {
+  return path === href || path.startsWith(href + '/');
 }
 
-export function NavLink({ href, icon, children, onNavigate }: { href: string; icon?: NavIcon; children: ReactNode; onNavigate?: () => void }) {
-  const path = usePathname();
-  const active = isActive(path, href);
+/**
+ * The one nav item to highlight: the longest href that matches the path, so `/settings/security`
+ * highlights Security and not also Profile.
+ */
+export function activeHref(path: string, hrefs: string[]): string | undefined {
+  return hrefs.filter((h) => matches(path, h)).sort((a, b) => b.length - a.length)[0];
+}
+
+export function NavLink({ href, icon, active, children, onNavigate }: { href: string; icon?: NavIcon; active: boolean; children: ReactNode; onNavigate?: () => void }) {
   const Icon = icon ? NAV_ICONS[icon] : null;
   return (
     <Link
       href={href}
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
-      className={clsx('group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors', active ? 'text-accent' : 'text-fg-muted hover:text-fg')}
+      className={clsx(
+        'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors',
+        active ? 'bg-accent/10 font-medium text-accent' : 'text-fg-muted hover:bg-surface-3 hover:text-fg',
+      )}
     >
-      {active ? <motion.span layoutId="nav-active" className="absolute inset-0 rounded-xl bg-accent/10" transition={{ type: 'spring', stiffness: 420, damping: 34 }} /> : null}
-      {Icon ? <Icon size={17} aria-hidden className="relative shrink-0 transition-transform group-hover:scale-110" /> : null}
-      <span className="relative">{children}</span>
+      {Icon ? <Icon size={16} aria-hidden className="shrink-0" /> : null}
+      <span className="truncate">{children}</span>
     </Link>
+  );
+}
+
+/** Grouped navigation, shared by the desktop sidebar and the mobile drawer. */
+export function NavSections({ sections, label, onNavigate }: { sections: NavSection[]; label: string; onNavigate?: () => void }) {
+  const path = usePathname();
+  const active = activeHref(
+    path,
+    sections.flatMap((s) => s.items.map((i) => i.href)),
+  );
+  return (
+    <nav aria-label={label} className="space-y-5">
+      {sections.map((s, i) => (
+        <div key={s.title ?? i}>
+          {s.title ? <p className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">{s.title}</p> : null}
+          <div className="space-y-0.5">
+            {s.items.map((n) => (
+              <NavLink key={n.href} href={n.href} icon={n.icon} active={n.href === active} onNavigate={onNavigate}>
+                {n.label}
+              </NavLink>
+            ))}
+          </div>
+        </div>
+      ))}
+    </nav>
   );
 }

@@ -70,6 +70,7 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
 
     async depositCredit({ depositId }: JobPayloads['deposit.credit']) {
       await withTransaction(pool, (db) => creditDeposit(db, depositId, { screening: getScreeningProvider(env) }));
+      await enqueue('referral.rewards', {}, { singletonKey: 'referral-rewards' });
     },
 
     async depositInvestigate({ networkId, txHash, requestedBy }: JobPayloads['deposit.investigate']) {
@@ -78,10 +79,12 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
 
     async allocationPost({ allocationId }: JobPayloads['allocation.post']) {
       await withTransaction(pool, (db) => postAllocation(db, allocationId, serviceActor('allocation-poster')));
+      await enqueue('referral.rewards', {}, { singletonKey: 'referral-rewards' });
     },
 
     async adjustmentPost({ adjustmentId }: JobPayloads['adjustment.post']) {
       await withTransaction(pool, (db) => postAdjustment(db, adjustmentId, serviceActor('adjustment-poster')));
+      await enqueue('referral.rewards', {}, { singletonKey: 'referral-rewards' });
     },
 
     async operatorWithdrawalPost({ id }: JobPayloads['operator_withdrawal.post']) {
@@ -94,7 +97,7 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
      */
     async referralRewards() {
       await withTransaction(pool, (db) => detectReferralRewards(db));
-      await withTransaction(pool, (db) => detectMatchingRewards(db));
+      while ((await withTransaction(pool, (db) => detectMatchingRewards(db))) > 0);
       await withTransaction(pool, (db) => evaluateRanks(db));
       for (const id of await listApprovedReferralRewardIds(pool)) {
         await withTransaction(pool, (db) => postReferralReward(db, id, serviceActor('referral-rewards')));

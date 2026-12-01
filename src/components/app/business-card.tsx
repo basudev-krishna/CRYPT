@@ -22,7 +22,7 @@ export function TotalBusinessCard({ business, whose = 'your', className }: { bus
       />
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cells.map(([label, amount, hint]) => (
-          <div key={label} className="rounded-xl bg-surface-3/60 p-3 ring-1 ring-black/5">
+          <div key={label} className="rounded-lg bg-surface-2 p-3 border border-line">
             <dt className="text-xs text-fg-muted">{label}</dt>
             <dd className="mt-1 text-base font-semibold">
               <Usd value={amount} />

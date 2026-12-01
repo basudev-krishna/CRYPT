@@ -3,6 +3,7 @@ import { requestActor, requirePermission } from '@/server/http/auth';
 import { body, idempotencyKey, json, route } from '@/server/http/api';
 import { withWebTransaction } from '@/server/db';
 import { recordEntry, startHolderForUser } from '@/server/offchain/holdings';
+import { enqueue } from '@/server/jobs/web-queue';
 
 const schema = z.object({
   kind: z.enum(['contribution', 'earnings', 'payback', 'adjustment']),
@@ -27,5 +28,6 @@ export const POST = route<{ id: string }>(async (req, { params }) => {
     const holder = await startHolderForUser(db, { userId, staffUserId: staff.id, actor });
     return recordEntry(db, { ...input, holderId: holder.id, idempotencyKey: `entry:${key}`, staffUserId: staff.id, actor });
   });
+  await enqueue('referral.rewards', {}, 'referral-rewards').catch(() => null);
   return json({ id }, { status: 201 });
 });

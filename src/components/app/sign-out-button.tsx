@@ -7,7 +7,7 @@ export function SignOutButton() {
   return (
     <button
       type="button"
-      className="rounded-full px-3 py-1.5 text-sm text-fg-muted transition hover:bg-white hover:text-fg hover:ring-1 hover:ring-line"
+      className="rounded-lg px-3 py-1.5 text-sm text-fg-muted transition-colors hover:bg-surface-3 hover:text-fg"
       onClick={async () => {
         await supabaseBrowser().auth.signOut();
         router.replace('/login');

@@ -21,6 +21,8 @@ describe('exact amount handling', () => {
     expect(formatUnits(100_000000n, 6)).toBe('100.00');
     expect(formatUnits(1_234567n, 6)).toBe('1.234567');
     expect(formatUnits(1_999999n, 6, { maxFraction: 2 })).toBe('1.99');
+    expect(formatUnits(8250000000000000n, 18, { minFraction: 2, maxFraction: 6 })).toBe('0.00825');
+    expect(formatUnits(3300000000000000n, 18, { minFraction: 2, maxFraction: 6 })).toBe('0.0033');
     expect(formatUnits(-5_500000n, 6)).toBe('-5.50');
     expect(formatUnits(1234567_000000n, 6, { grouping: true })).toBe('1,234,567.00');
   });

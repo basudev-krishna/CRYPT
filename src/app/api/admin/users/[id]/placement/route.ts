@@ -3,6 +3,7 @@ import { requestActor, requirePermission } from '@/server/http/auth';
 import { body, json, route } from '@/server/http/api';
 import { withWebTransaction } from '@/server/db';
 import { setPlacement } from '@/server/referrals/network';
+import { enqueue } from '@/server/jobs/web-queue';
 
 const schema = z.object({
   parentMemberCode: z.string().trim().regex(/^EW-[0-9]{6,}$/i, 'Member ids look like EW-000123'),
@@ -17,5 +18,6 @@ export const POST = route<{ id: string }>(async (req, { params }) => {
   const userId = z.uuid().parse(params.id);
   const actor = await requestActor(staff, 'staff');
   await withWebTransaction((db) => setPlacement(db, { ...input, userId, staffUserId: staff.id, actor }));
+  await enqueue('referral.rewards', {}, 'referral-rewards').catch(() => null);
   return json({ ok: true });
 });
