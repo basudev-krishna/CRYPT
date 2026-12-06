@@ -225,21 +225,13 @@ export async function transferEarnings(
       let sum = 0n;
 
       if (args.source === 'daily_roi') {
-        const rows = prePickedRoiIds
-          ? await many<{ id: string; amount_base: string }>(
-              db,
-              `select id, amount_base::text from public.return_accruals
-                where user_id = $1 and token_id = $2 and status = 'payable' and id = any($3::bigint[])
-                order by accrual_date, id for update`,
-              [args.userId, token.id, prePickedRoiIds.map((id) => BigInt(id).toString())],
-            )
-          : await many<{ id: string; amount_base: string }>(
-              db,
-              `select id, amount_base::text from public.return_accruals
-                where user_id = $1 and token_id = $2 and status = 'payable'
-                order by accrual_date, id for update`,
-              [args.userId, token.id],
-            );
+        const rows = await many<{ id: string; amount_base: string }>(
+          db,
+          `select id, amount_base::text from public.return_accruals
+            where user_id = $1 and token_id = $2 and status = 'payable'
+            order by accrual_date, id`,
+          [args.userId, token.id],
+        );
         const sel = selectDiscreteItemsForTransfer(
           rows.map((r) => ({ id: String(r.id), amount: parseBase(r.amount_base) })),
           minBase,
@@ -341,6 +333,7 @@ export async function transferEarnings(
         };
       }
 
+      let pickedItems: Array<{ id: string; amount: bigint }>;
       let pickedIds: string[];
       let pickedSum: bigint;
       if (args.source === 'daily_roi') {
@@ -364,6 +357,7 @@ export async function transferEarnings(
           minBase,
           requestedBase,
         );
+        pickedItems = sel.picked;
         pickedIds = sel.picked.map((p) => p.id);
         pickedSum = sel.total;
       } else {
@@ -379,6 +373,7 @@ export async function transferEarnings(
           minBase,
           requestedBase,
         );
+        pickedItems = sel.picked;
         pickedIds = sel.picked.map((p) => p.id);
         pickedSum = sel.total;
       }
@@ -490,16 +485,33 @@ export async function transferEarnings(
       }
     }
 
-    if (args.source === 'daily_roi') {
-      await db.query("update public.return_accruals set status = 'settled', settle_entry_id = $2, settled_at = now() where id = any($1::bigint[])", [
-        pickedIds.map((id) => BigInt(id).toString()),
-        entryId,
-      ]);
-    } else {
-      await db.query("update public.program_rewards set status = 'posted', entry_id = $2, posted_at = now(), error = null where id = any($1::uuid[])", [
-        pickedIds,
-        entryId,
-      ]);
+    const eq = await ensureAccount(db, 'owner_equity', token.id);
+    for (let i = 0; i < pickedItems.length; i++) {
+      const item = pickedItems[i]!;
+      const itemEntryId =
+        i === 0
+          ? entryId
+          : await postEntry(db, {
+              idempotencyKey: `${key}:item:${item.id}`,
+              eventType: 'transfer_item_settled',
+              sourceType: args.source === 'daily_roi' ? 'return_accrual' : 'program_reward',
+              sourceId: item.id,
+              description: `Transferred earnings item link (${args.source})`,
+              postedBy: `${args.actor.type}:${args.actor.id}`,
+              lines: transfer(eq, eq, item.amount > 0n ? item.amount : 1n),
+              metadata: { parentEntryId: entryId, userId: args.userId, tokenId: token.id },
+            });
+      if (args.source === 'daily_roi') {
+        await db.query("update public.return_accruals set status = 'settled', settle_entry_id = $2, settled_at = now() where id = $1", [
+          BigInt(item.id).toString(),
+          itemEntryId,
+        ]);
+      } else {
+        await db.query("update public.program_rewards set status = 'posted', entry_id = $2, posted_at = now(), error = null where id = $1", [
+          item.id,
+          itemEntryId,
+        ]);
+      }
     }
 
     await recordAudit(db, args.actor, 'earnings.transferred', { type: 'user', id: args.userId }, {
