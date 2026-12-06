@@ -27,7 +27,7 @@ export default async function AdminWithdrawalsPage({ searchParams }: { searchPar
             title={`Payouts to send (${payouts.length})`}
             subtitle="Send exactly the net amount from the group wallet with your own wallet. Once the transaction is mined, paste its hash: it is checked on chain before it is accepted."
           />
-          <Table head={['Requested', 'Member', 'Send exactly', 'To address', 'Network', 'Record']}>
+          <Table pageSize={10} noun="payouts" head={['Requested', 'Member', 'Send exactly', 'To address', 'Network', 'Record']}>
             {payouts.map((p) => (
               <tr key={p.withdrawalId}>
                 <Td className="whitespace-nowrap text-fg-muted">{dateTime(p.requestedAt)}</Td>
@@ -46,7 +46,7 @@ export default async function AdminWithdrawalsPage({ searchParams }: { searchPar
         {FILTERS.map((f) => <Link key={f} href={`/admin/withdrawals?status=${f}`} className={`rounded-full border px-3 py-1 hover:border-accent ${status === f ? 'border-accent text-fg' : 'border-line text-fg-muted'}`}>{f}</Link>)}
       </div>
       <Card>
-        <Table head={['Requested', 'User', 'Amount', 'Destination', 'Status', 'Tx (attempts)', 'Checks', 'Actions']} empty={rows.length ? null : <EmptyState title="No withdrawals" />}>
+        <Table pageSize={25} noun="withdrawals" head={['Requested', 'User', 'Amount', 'Destination', 'Status', 'Tx (attempts)', 'Checks', 'Actions']} empty={rows.length ? null : <EmptyState title="No withdrawals" />}>
           {rows.map((w) => (
             <tr key={w.id}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(w.created_at)}</Td>

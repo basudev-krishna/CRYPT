@@ -31,7 +31,7 @@ export default async function AdminTradingPage() {
       </>} />
       <Card>
         <CardHeader title="Valuations (NAV strikes)" />
-        <Table head={['Period', 'Status', 'GAV', 'NAV', 'NAV/unit', 'Realized Δ', 'Unrealized Δ', 'Fees', 'Allocations', 'Positions']} empty={valuations.length ? null : <EmptyState title="No valuations yet" />}>
+        <Table pageSize={25} noun="valuations" limit={50} head={['Period', 'Status', 'GAV', 'NAV', 'NAV/unit', 'Realized Δ', 'Unrealized Δ', 'Fees', 'Allocations', 'Positions']} empty={valuations.length ? null : <EmptyState title="No valuations yet" />}>
           {valuations.map((v) => (
             <tr key={v.id}>
               <Td className="whitespace-nowrap"><div>{v.period_key}</div><div className="text-xs text-fg-subtle">{dateTime(v.valued_at)}</div></Td>
@@ -52,7 +52,7 @@ export default async function AdminTradingPage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
         <Card>
           <CardHeader title="Imported executions" />
-          <Table head={['Executed', 'Execution id', 'Pair', 'Side', 'Qty', 'Price', 'Fee']} empty={trades.length ? null : <EmptyState title="No executions imported" />}>
+          <Table pageSize={25} noun="trades" limit={100} head={['Executed', 'Execution id', 'Pair', 'Side', 'Qty', 'Price', 'Fee']} empty={trades.length ? null : <EmptyState title="No executions imported" />}>
             {trades.map((x) => (
               <tr key={x.id}>
                 <Td className="whitespace-nowrap text-fg-muted">{dateTime(x.executed_at)}</Td>
@@ -68,7 +68,7 @@ export default async function AdminTradingPage() {
         </Card>
         <Card>
           <CardHeader title="Import batches" subtitle="Duplicates are detected by (venue, execution id)" />
-          <Table head={['When', 'Recv', 'New', 'Dup', 'Rej']}>
+          <Table pageSize={10} noun="batches" limit={30} head={['When', 'Recv', 'New', 'Dup', 'Rej']}>
             {batches.map((b) => (
               <tr key={b.id}><Td className="text-xs text-fg-muted">{dateTime(b.created_at)}</Td><Td className="num">{b.received}</Td><Td className="num">{b.inserted}</Td><Td className="num">{b.duplicates}</Td>
                 <Td className={b.rejected ? 'num text-loss' : 'num'}>{b.rejected}</Td></tr>

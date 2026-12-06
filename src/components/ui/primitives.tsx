@@ -1,6 +1,10 @@
 import clsx from 'clsx';
 import Link from 'next/link';
-import type { ComponentProps, ReactNode } from 'react';
+import { Children, type ComponentProps, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { PagedTable } from './pagination';
+import { tableCls } from './table-styles';
+import { pageWindow } from '@/lib/paging';
 
 export function Card({ className, children, ...rest }: ComponentProps<'section'>) {
   return (
@@ -18,31 +22,35 @@ export function Card({ className, children, ...rest }: ComponentProps<'section'>
 
 export function CardHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-4 flex items-start justify-between gap-4">
-      <div>
-        <h2 className="text-sm font-semibold tracking-wide text-fg">{title}</h2>
-        {subtitle ? <p className="mt-0.5 text-xs text-fg-muted">{subtitle}</p> : null}
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-fg">
+          <span aria-hidden className="h-4 w-1 shrink-0 rounded-full bg-gradient-to-b from-gold-light to-gold" />
+          {title}
+        </h2>
+        {subtitle ? <p className="mt-1 max-w-3xl pl-3 text-xs leading-relaxed text-fg-muted">{subtitle}</p> : null}
       </div>
       {action}
     </div>
   );
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-line/70 pb-5">
       <div>
+        {eyebrow ? <p className="mb-1 text-xs font-medium uppercase tracking-[0.14em] text-accent">{eyebrow}</p> : null}
         <h1 className="font-heading text-[clamp(1.6rem,3vw,2.2rem)] leading-tight">{title}</h1>
-        {description ? <p className="mt-1 max-w-2xl text-sm text-fg-muted">{description}</p> : null}
+        {description ? <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-fg-muted">{description}</p> : null}
       </div>
-      {actions ? <div className="flex gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </header>
   );
 }
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-white shadow-[0_6px_18px_-6px_rgba(115,66,226,0.55)] hover:bg-accent-strong hover:-translate-y-px disabled:bg-accent/40 disabled:shadow-none disabled:translate-y-0',
+  primary: 'bg-accent text-white shadow-[0_6px_18px_-6px_rgba(17,37,75,0.55)] hover:bg-accent-strong hover:-translate-y-px disabled:bg-accent/40 disabled:shadow-none disabled:translate-y-0',
   secondary: 'border border-line-strong bg-white text-fg hover:border-accent/60 hover:text-accent disabled:opacity-50',
   ghost: 'text-fg-muted hover:text-fg hover:bg-surface-3',
   danger: 'bg-loss text-white hover:brightness-110 disabled:opacity-50',
@@ -144,28 +152,116 @@ export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden className={clsx('animate-pulse rounded-md bg-surface-3/70', className)} />;
 }
 
-export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
+/**
+ * A data table. Give `pageSize` for lists that grow: with more rows than that, the rows are paged in
+ * the browser (rows must be plain `<tr>` children). Give `limit` when the query caps the rows, so a
+ * full list reads "of the latest N" rather than claiming N is the total.
+ */
+export function Table({ head, children, empty, pageSize, noun, limit }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; pageSize?: number; noun?: string; limit?: number }) {
+  const rows = Children.toArray(children);
+  if (pageSize && rows.length > pageSize) return <PagedTable head={head} rows={rows} pageSize={pageSize} noun={noun} limit={limit} />;
+  if (!rows.length && empty) return <>{empty}</>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm">
+    <div className={tableCls.wrap}>
+      <table className={tableCls.table}>
         <thead>
-          <tr className="border-b border-line text-[11px] uppercase tracking-wider text-fg-subtle">
+          <tr className={tableCls.headRow}>
             {head.map((h, i) => (
-              <th key={i} scope="col" className="px-3 py-2 font-medium">
+              <th key={i} scope="col" className={tableCls.th}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line/70 [&>tr]:transition-colors [&>tr:hover]:bg-accent/[0.03]">{children}</tbody>
+        <tbody className={tableCls.body}>{rows}</tbody>
       </table>
-      {empty}
+    </div>
+  );
+}
+
+const pagerBtn = 'inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-medium transition-colors';
+
+/**
+ * Pager for lists paged on the server through the URL. Give `pages` and `href` for numbered pages,
+ * or only `prevHref` / `nextHref` for cursor paging.
+ */
+export function PagerLinks({
+  summary,
+  page,
+  pages,
+  href,
+  prevHref,
+  nextHref,
+  prevLabel = 'Previous',
+  nextLabel = 'Next',
+}: {
+  summary?: ReactNode;
+  page?: number;
+  pages?: number;
+  href?: (page: number) => string;
+  prevHref?: string | null;
+  nextHref?: string | null;
+  prevLabel?: string;
+  nextLabel?: string;
+}) {
+  const numbered = page !== undefined && pages !== undefined && href;
+  const prev = numbered ? (page > 1 ? href(page - 1) : null) : prevHref;
+  const next = numbered ? (page < pages ? href(page + 1) : null) : nextHref;
+  if (!summary && !prev && !next) return null;
+  const edge = (to: string | null | undefined, label: string, dir: 'prev' | 'next') => {
+    const inner =
+      dir === 'prev' ? (
+        <>
+          <ChevronLeft size={15} aria-hidden /> {label}
+        </>
+      ) : (
+        <>
+          {label} <ChevronRight size={15} aria-hidden />
+        </>
+      );
+    return to ? (
+      <Link href={to} className={clsx(pagerBtn, 'gap-1 border border-line bg-white px-3 text-fg-muted hover:border-accent/50 hover:text-accent')}>
+        {inner}
+      </Link>
+    ) : (
+      <span aria-disabled className={clsx(pagerBtn, 'gap-1 border border-line px-3 text-fg-subtle opacity-50')}>
+        {inner}
+      </span>
+    );
+  };
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-fg-muted">
+      <span className="num">{summary}</span>
+      {prev || next ? (
+        <nav className="flex items-center gap-1" aria-label="Pages">
+          {edge(prev, prevLabel, 'prev')}
+          {numbered && pages > 1
+            ? pageWindow(page, pages).map((p, i) =>
+                p === null ? (
+                  <span key={`gap-${i}`} className="px-1 text-fg-subtle" aria-hidden>
+                    …
+                  </span>
+                ) : (
+                  <Link
+                    key={p}
+                    href={href(p)}
+                    aria-current={p === page ? 'page' : undefined}
+                    className={clsx(pagerBtn, p === page ? 'bg-accent text-white' : 'text-fg-muted hover:bg-surface-3 hover:text-fg')}
+                  >
+                    {p}
+                  </Link>
+                ),
+              )
+            : null}
+          {edge(next, nextLabel, 'next')}
+        </nav>
+      ) : null}
     </div>
   );
 }
 
 export function Td({ className, ...rest }: ComponentProps<'td'>) {
-  return <td className={clsx('px-3 py-2.5 align-middle', className)} {...rest} />;
+  return <td className={clsx('px-3.5 py-3 align-middle', className)} {...rest} />;
 }
 
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {

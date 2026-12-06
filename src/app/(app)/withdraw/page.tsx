@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { pageUser } from '@/server/http/auth';
 import { webDb } from '@/server/db';
 import { listActiveTokens, listWithdrawals, getDashboard } from '@/server/queries/user';
+import { earningsWithdrawalBalance } from '@/server/returns/transfers';
 import { currentPolicy, isControlEnabled } from '@/server/ops';
 import { Card, CardHeader, EmptyState, Mono, PageHeader, SimulatedBadge, Table, Td, shortHash } from '@/components/ui/primitives';
 import { Money } from '@/components/ui/money';
@@ -25,7 +26,11 @@ export default async function WithdrawPage() {
   ]);
   const networks = tokens.map((t) => ({ id: t.networkId, name: t.networkName, symbol: t.symbol, decimals: t.decimals }));
   const token = tokens[0];
-  const minRow = token ? await db.query<{ m: string }>('select min_withdrawal_base::text as m from public.supported_tokens where id = $1', [token.id]) : null;
+  const [minRow, earningsWd] = await Promise.all([
+    token ? db.query<{ m: string }>('select min_withdrawal_base::text as m from public.supported_tokens where id = $1', [token.id]) : Promise.resolve(null),
+    token ? earningsWithdrawalBalance(db, user.id, token.id) : Promise.resolve(0n),
+  ]);
+  const withdrawableBase = dash.available + earningsWd;
   const blocked = paused
     ? 'Withdrawals are temporarily paused by operations. Your funds remain in your account.'
     : policy.params.require_kyc_approved && dash.profile?.kycStatus !== 'approved'
@@ -41,7 +46,7 @@ export default async function WithdrawPage() {
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
         <WithdrawForm
           networks={networks}
-          availableBase={dash.available.toString()}
+          availableBase={withdrawableBase.toString()}
           feeBase={policy.params.fee_base.toString()}
           minBase={minRow?.rows[0]?.m ?? '0'}
           mfaEnrolled={user.hasMfaFactor}
@@ -59,10 +64,10 @@ export default async function WithdrawPage() {
           <p className="mt-4 text-xs text-fg-subtle">Fee policy v{policy.version}: <Money value={policy.params.fee_base} decimals={token?.decimals ?? 6} symbol={token?.symbol} /> per withdrawal. Network gas is paid by the platform.</p>
         </Card>
       </div>
-      <Card className="mt-6">
+      <Card id="history" className="mt-6 scroll-mt-6">
         <CardHeader title="Withdrawal history" />
         {open ? <AutoRefresh seconds={5} /> : null}
-        <Table head={['Requested', 'Destination', 'Amount', 'You receive', 'Status', 'Transaction', '']}
+        <Table pageSize={10} noun="withdrawals" limit={50} head={['Requested', 'Destination', 'Amount', 'You receive', 'Status', 'Transaction', '']}
           empty={items.length ? null : <EmptyState title="No withdrawals yet" />}>
           {items.map((w) => (
             <tr key={w.id}>

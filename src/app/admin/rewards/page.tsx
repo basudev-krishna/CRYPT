@@ -113,7 +113,7 @@ export default async function RewardTreasuryPage() {
           title={`Matching and rank rewards (${rewards.length})`}
           subtitle="Approving reserves the amount: it is refused unless the pool covers it on top of everything already approved. Approved rewards are paid by the worker."
         />
-        <Table
+        <Table pageSize={25} noun="rewards" limit={300}
           head={['Recorded', 'Member', 'Reward', 'Calculation', 'Amount', 'Status', 'Policy', canReview ? 'Decision' : '']}
           empty={rewards.length ? null : <EmptyState title="No rewards yet">{p.matching.enabled || p.ranks.rewards_enabled ? 'Rewards appear here as they become due.' : 'Matching and rank payouts are off.'}</EmptyState>}
         >
@@ -171,7 +171,7 @@ export default async function RewardTreasuryPage() {
         )}
         {history.length ? (
           <div className="mt-6">
-            <Table head={['Version', 'Saved', 'By', 'Matching', 'Rank rewards', 'Reason']}>
+            <Table pageSize={10} noun="versions" head={['Version', 'Saved', 'By', 'Matching', 'Rank rewards', 'Reason']}>
               {history.map((h) => (
                 <tr key={h.version}>
                   <Td>v{h.version}</Td>

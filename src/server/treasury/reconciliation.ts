@@ -32,6 +32,23 @@ export interface ReconCheck {
   detail: Record<string, string | number | boolean | null>;
 }
 
+/**
+ * In private-group mode (GROUP_MODE) with only watch-only `manual` treasury
+ * wallets, operators move funds on chain outside the app's custody software.
+ * Report on-chain vs ledger mismatches as warnings instead of blocking
+ * withdrawals, while keeping all custodial wallets and solvency checks blocking.
+ */
+export function onchainMismatchOutcome(opts: {
+  discrepancy: bigint;
+  groupMode: boolean;
+  hasManualTreasuryWallet: boolean;
+  hasCustodialTreasuryWallet: boolean;
+}): { status: 'ok' | 'warn' | 'fail'; blocking: boolean } {
+  const manualGroupOnly = opts.groupMode && opts.hasManualTreasuryWallet && !opts.hasCustodialTreasuryWallet;
+  if (opts.discrepancy === 0n) return { status: 'ok', blocking: !manualGroupOnly };
+  return manualGroupOnly ? { status: 'warn', blocking: false } : { status: 'fail', blocking: true };
+}
+
 export interface ReconDeps {
   adapterFor: (networkId: number, db: Db) => Promise<ChainAdapter>;
   venueFor: (venueName: string, db: Db) => TradingVenue;
@@ -57,12 +74,15 @@ export async function runReconciliation(pool: pg.Pool, deps: ReconDeps, triggere
       if (!token?.contractAddress) continue;
       const scope = `${network.code}/${token.symbol}`;
 
-      const wallets = await many<{ address: string; kind: string }>(
+      const wallets = await many<{ address: string; kind: string; custody_provider: string }>(
         pool,
-        `select address, kind::text from public.treasury_wallets where network_id = $1 and is_active
-         union all select address, 'deposit' from public.deposit_addresses where network_id = $1`,
+        `select address, kind::text, custody_provider from public.treasury_wallets where network_id = $1 and is_active
+         union all select address, 'deposit', custody_provider from public.deposit_addresses where network_id = $1`,
         [network.id],
       );
+      const hasManualTreasuryWallet = wallets.some((w) => w.kind !== 'deposit' && w.custody_provider === 'manual');
+      const hasCustodialTreasuryWallet = wallets.some((w) => w.kind !== 'deposit' && w.custody_provider !== 'manual');
+      const groupMode = process.env.GROUP_MODE === 'true' || process.env.GROUP_MODE === '1';
       let onchain: bigint | null = 0n;
       const walletBalances: { address: string; kind: string; balance: string }[] = [];
       try {
@@ -104,11 +124,17 @@ export async function runReconciliation(pool: pg.Pool, deps: ReconDeps, triggere
       const discrepancy = onchain === null ? null : onchain - expected;
 
       if (onchain !== null) {
+        const outcome = onchainMismatchOutcome({
+          discrepancy: discrepancy!,
+          groupMode,
+          hasManualTreasuryWallet,
+          hasCustodialTreasuryWallet,
+        });
         checks.push({
           name: 'onchain_vs_ledger',
           scope,
-          status: discrepancy === 0n ? 'ok' : 'fail',
-          blocking: true,
+          status: outcome.status,
+          blocking: outcome.blocking,
           detail: {
             onchain: onchain.toString(),
             ledgerTreasury: ledgerTreasury.toString(),
@@ -116,6 +142,7 @@ export async function runReconciliation(pool: pg.Pool, deps: ReconDeps, triggere
             inflightOut: inflightOut.toString(),
             pendingInbound: pendingInbound.toString(),
             discrepancy: discrepancy!.toString(),
+            manualGroupWalletOnly: groupMode && hasManualTreasuryWallet && !hasCustodialTreasuryWallet,
           },
         });
       }
@@ -217,6 +244,14 @@ export async function runReconciliation(pool: pg.Pool, deps: ReconDeps, triggere
       if (blockingFail && !(await isControlEnabled(db, 'withdrawals_paused'))) {
         await setControl(db, 'withdrawals_paused', true, `Automatic pause: reconciliation run ${run.id} found a discrepancy`, serviceActor('reconciliation'));
         autoPaused = true;
+      } else if (!blockingFail) {
+        const ctrl = await one<{ enabled: boolean; updated_by: string; reason: string | null }>(
+          db,
+          "select enabled, updated_by, reason from public.system_controls where key = 'withdrawals_paused' for update",
+        );
+        if (ctrl.enabled && ctrl.updated_by === 'service:reconciliation' && ctrl.reason?.startsWith('Automatic pause: reconciliation run')) {
+          await setControl(db, 'withdrawals_paused', false, `Auto-resumed: reconciliation run ${run.id} passed with no blocking discrepancies`, serviceActor('reconciliation'));
+        }
       }
       if (blockingFail) {
         await raiseRiskEvent(db, {

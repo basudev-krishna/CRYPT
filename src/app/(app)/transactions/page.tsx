@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { pageUser } from '@/server/http/auth';
 import { webDb } from '@/server/db';
 import { listActiveTokens, listActivity } from '@/server/queries/user';
 import { memberHolding, microToBase } from '@/server/offchain/holdings';
 import { listUnpostedMatchingRewards } from '@/server/referrals/program';
+import { listEarningsTransfers } from '@/server/returns/transfers';
 import { maybeOne } from '@/server/db-core';
 import { heldLabel } from '@/components/ui/offchain';
-import { Card, EmptyState, Mono, PageHeader, Table, Td } from '@/components/ui/primitives';
+import { Card, EmptyState, Mono, PagerLinks, PageHeader, Table, Td } from '@/components/ui/primitives';
 import { Money } from '@/components/ui/money';
 import { EVENT_LABELS } from '@/components/ui/status';
 import { dateTime } from '@/lib/format';
@@ -19,11 +19,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const { before } = await searchParams;
   const db = webDb();
   const cursor = before && /^\d+$/.test(before) ? before : undefined;
-  const [items, tokens, holding, matching, upper] = await Promise.all([
+  const [items, tokens, holding, matching, earningsTransfers, upper] = await Promise.all([
     listActivity(db, user.id, 50, cursor),
     listActiveTokens(db),
     memberHolding(db, user.id),
     listUnpostedMatchingRewards(db, user.id, 200, true).catch(() => []),
+    listEarningsTransfers(db, user.id, 100).catch(() => []),
     cursor ? maybeOne<{ posted_at: Date }>(db, 'select posted_at from public.journal_entries where id = $1', [cursor]) : Promise.resolve(null),
   ]);
   const dec = tokens[0]?.decimals ?? 6;
@@ -31,6 +32,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const full = items.length === 50;
   const lowerAt = full ? new Date(items[items.length - 1]!.postedAt).getTime() : -Infinity;
   const upperAt = upper ? new Date(upper.posted_at).getTime() : Infinity;
+  const itemEntryIds = new Set(items.map((i) => i.entryId));
   const rows = [
     ...items.map((a) => ({
       key: `l:${a.entryId}`,
@@ -87,6 +89,22 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           ref: 'Matching',
         };
       }),
+    ...earningsTransfers
+      .filter((t) => {
+        if (itemEntryIds.has(t.entryId)) return false;
+        const ts = new Date(t.postedAt).getTime();
+        return ts >= lowerAt && ts < upperAt;
+      })
+      .map((t) => ({
+        key: `t:${t.entryId}`,
+        at: new Date(t.postedAt),
+        label: EVENT_LABELS[t.eventType] ?? t.eventType,
+        description: t.description,
+        cash: t.amountBase,
+        pending: 0n,
+        reserved: 0n,
+        ref: `#${t.entryId}`,
+      })),
   ].sort((x, y) => y.at.getTime() - x.at.getTime());
   return (
     <>
@@ -105,11 +123,13 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             </tr>
           ))}
         </Table>
-        {items.length === 50 ? (
-          <div className="mt-4 text-right">
-            <Link className="text-sm text-accent hover:underline" href={`/transactions?before=${items[items.length - 1]?.entryId}`}>Older →</Link>
-          </div>
-        ) : null}
+        <PagerLinks
+          summary={rows.length ? `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} on this page${cursor ? ' (older entries)' : ''}` : null}
+          prevHref={cursor ? '/transactions' : null}
+          prevLabel="Newest"
+          nextHref={full ? `/transactions?before=${items[items.length - 1]?.entryId}` : null}
+          nextLabel="Older"
+        />
       </Card>
     </>
   );

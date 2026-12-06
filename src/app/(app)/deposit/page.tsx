@@ -57,7 +57,7 @@ export default async function DepositPage() {
       <Card className="mt-6">
         <CardHeader title="Deposit history" subtitle={open ? 'Refreshing while deposits are confirming…' : undefined} />
         {open ? <AutoRefresh seconds={5} /> : null}
-        <Table head={['Detected', 'Network', 'Amount', 'Confirmations', 'Status', 'Transaction']}
+        <Table pageSize={10} noun="deposits" limit={50} head={['Detected', 'Network', 'Amount', 'Confirmations', 'Status', 'Transaction']}
           empty={deposits.length || recorded.length ? null : <EmptyState title="No deposits yet">Choose a network above to get your deposit address.</EmptyState>}>
           {deposits.map((d) => (
             <tr key={d.id}>
@@ -82,7 +82,7 @@ export default async function DepositPage() {
         {recorded.length ? (
           <div className="mt-6">
             <h3 className="mb-2 text-sm font-medium">Paid to the administrator</h3>
-            <Table head={['Recorded', 'Amount', 'Added to', 'Status', 'Note']}>
+            <Table pageSize={10} noun="entries" head={['Recorded', 'Amount', 'Added to', 'Status', 'Note']}>
               {recorded.map((r) => (
                 <tr key={r.key}>
                   <Td className="whitespace-nowrap text-fg-muted">{dateTime(r.at)}</Td>

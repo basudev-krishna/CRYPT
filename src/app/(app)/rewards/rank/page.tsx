@@ -133,7 +133,7 @@ export default async function RankPage() {
 
       <Card className="mt-6">
         <CardHeader title={`Rank rewards (${rewards.length})`} subtitle="Automatically added to your balance and transaction history when each rank is reached." />
-        <Table head={['Recorded', 'Rank', 'Amount', 'Status', 'Credited']} empty={rewards.length ? null : <EmptyState title="No rank rewards yet" />}>
+        <Table pageSize={10} noun="rewards" head={['Recorded', 'Rank', 'Amount', 'Status', 'Credited']} empty={rewards.length ? null : <EmptyState title="No rank rewards yet" />}>
           {rewards.map((r) => {
             const st = RANK_REWARD_STATUS[r.status] ?? { tone: 'neutral' as const, label: r.status };
             return (

@@ -45,7 +45,7 @@ export default async function AdminBusinessPage({ searchParams }: { searchParams
           <Button type="submit" variant="secondary" className="h-9 px-3 text-xs">Search</Button>
           {query ? <Link href="/admin/business" className="px-2 text-xs text-fg-muted hover:text-fg">Clear</Link> : null}
         </form>
-        <Table
+        <Table pageSize={25} noun="members"
           head={['Member', 'Referred by', 'Position', 'Own deposits', 'Left team', 'Right team', 'Total business']}
           empty={shown.length ? null : <EmptyState title={query ? 'No matching members' : 'No members yet'} />}
         >

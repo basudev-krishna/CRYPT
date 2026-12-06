@@ -67,6 +67,13 @@ export const EVENT_LABELS: Record<string, string> = {
   return_accrual: 'Daily return accrued',
   return_payable: 'Daily return due',
   return_settled: 'Daily return credited',
+  roi_to_compounding: 'Daily ROI -> Compounding',
+  roi_to_withdrawal: 'Daily ROI -> Withdrawal',
+  matching_to_compounding: 'Matching bonus -> Compounding',
+  matching_to_withdrawal: 'Matching bonus -> Withdrawal',
+  compounding_to_withdrawal: 'Compounding -> Withdrawal',
+  earnings_withdrawal_reserved: 'Withdrawal reserved (earnings)',
+  earnings_withdrawal_released: 'Withdrawal released (earnings)',
   income_correction: 'Income corrected by administrator',
   reversal: 'Correction (reversal)',
 };

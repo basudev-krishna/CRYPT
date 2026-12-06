@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { webDb } from '@/server/db';
 import { adminUsers, adminUsersCount } from '@/server/queries/admin';
-import { Badge, Card, CardHeader, EmptyState, Input, PageHeader, Table, Td, Mono } from '@/components/ui/primitives';
+import { Badge, Card, CardHeader, EmptyState, Input, PagerLinks, PageHeader, Table, Td, Mono } from '@/components/ui/primitives';
 import { AddMemberForm } from '@/components/admin/add-member-form';
 import { pageStaff } from '@/server/http/auth';
 import { can } from '@/server/permissions';
@@ -54,7 +54,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
             title={`Off-platform records without an account (${unlinked.length})`}
             subtitle="People recorded by name before they had a login. Create their account above, then open the record and link it; it then shows on their user page."
           />
-          <Table head={['Name', 'Held off-platform', 'Entries', 'Last entry']}>
+          <Table pageSize={10} noun="records" head={['Name', 'Held off-platform', 'Entries', 'Last entry']}>
             {unlinked.map((h) => (
               <tr key={h.id}>
                 <Td><Link className="text-accent hover:underline" href={`/admin/off-platform/${h.id}`}>{h.name}</Link></Td>
@@ -94,26 +94,12 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
           ))}
         </Table>
         {total ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-fg-muted">
-            <span>
-              Showing {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + users.length} of {total} {total === 1 ? 'user' : 'users'}
-            </span>
-            {pages > 1 ? (
-              <nav className="flex items-center gap-2" aria-label="Pages">
-                {page > 1 ? (
-                  <Link className="inline-flex h-8 items-center rounded-lg border border-line px-3 text-xs font-medium text-accent hover:bg-accent/5" href={pageHref(page - 1)}>
-                    Previous
-                  </Link>
-                ) : null}
-                <span>Page {page} of {pages}</span>
-                {page < pages ? (
-                  <Link className="inline-flex h-8 items-center rounded-lg border border-line px-3 text-xs font-medium text-accent hover:bg-accent/5" href={pageHref(page + 1)}>
-                    Next
-                  </Link>
-                ) : null}
-              </nav>
-            ) : null}
-          </div>
+          <PagerLinks
+            summary={`Showing ${(page - 1) * PAGE_SIZE + 1}–${(page - 1) * PAGE_SIZE + users.length} of ${total} ${total === 1 ? 'user' : 'users'}`}
+            page={page}
+            pages={pages}
+            href={pageHref}
+          />
         ) : null}
       </Card>
     </>

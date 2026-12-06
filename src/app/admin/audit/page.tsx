@@ -20,7 +20,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
           <Input name="action" defaultValue={action} placeholder="Action prefix, e.g. withdrawal." className="max-w-xs" aria-label="Filter by action prefix" />
           <button className="rounded-lg border border-line px-4 text-sm hover:border-accent">Filter</button>
         </form>
-        <Table head={['When', 'Actor', 'Action', 'Subject', 'IP', 'Details']} empty={events.length ? null : <EmptyState title="No events" />}>
+        <Table pageSize={25} noun="events" limit={200} head={['When', 'Actor', 'Action', 'Subject', 'IP', 'Details']} empty={events.length ? null : <EmptyState title="No events" />}>
           {events.map((e) => (
             <tr key={e.id}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(e.created_at)}</Td>
@@ -35,7 +35,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
       </Card>
       <Card className="mt-6">
         <CardHeader title="Policy versions" />
-        <Table head={['Kind', 'Version', 'Effective', 'Note', 'By / approved', 'Params']}>
+        <Table pageSize={10} noun="versions" head={['Kind', 'Version', 'Effective', 'Note', 'By / approved', 'Params']}>
           {policies.map((p) => (
             <tr key={p.id}>
               <Td>{p.kind}</Td><Td className="num">v{p.version}</Td><Td className="text-fg-muted">{dateTime(p.effective_from)}</Td>

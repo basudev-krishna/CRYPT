@@ -1,18 +1,23 @@
 @import 'tailwindcss';
 
-/* Design tokens: the homepage palette (warm paper, ink, violet accent) shared by the app and staff console. */
+/* Design tokens: the brand palette (navy, gold, beige) shared by the homepage, the app and the staff console. */
 @theme {
-  --color-bg: #f2f2ee;
+  --color-bg: #f3ede2;
   --color-surface: #ffffff;
-  --color-surface-2: #fbfaf8;
-  --color-surface-3: #f1eee9;
-  --color-line: #e4e0d8;
-  --color-line-strong: #d3cdc4;
-  --color-fg: #192837;
-  --color-fg-muted: #566576;
-  --color-fg-subtle: #7d8996;
-  --color-accent: #7342e2;
-  --color-accent-strong: #5b2ccc;
+  --color-surface-2: #fbf8f2;
+  --color-surface-3: #efe7d8;
+  --color-line: #e4dac8;
+  --color-line-strong: #d3c5ad;
+  --color-fg: #17202f;
+  --color-fg-muted: #4f5a6c;
+  --color-fg-subtle: #7f8696;
+  --color-accent: #1e3a6e;
+  --color-accent-strong: #11254b;
+  --color-navy: #0f1d3a;
+  --color-gold: #c9a14a;
+  --color-gold-light: #e8cd86;
+  --color-gold-ink: #94701f;
+  --color-beige: #f3ede2;
   --color-gain: #11865c;
   --color-loss: #d23f3f;
   --color-warn: #b7790d;
@@ -20,10 +25,10 @@
   --color-sim: #8a4fd8;
 
   /* Chart series, fixed order (validated for colour-blind separation on white). */
-  --color-series-1: #7342e2;
-  --color-series-2: #1f9e89;
-  --color-series-3: #e0952a;
-  --color-series-4: #3d7be0;
+  --color-series-1: #1e3a6e;
+  --color-series-2: #c9a14a;
+  --color-series-3: #1f9e89;
+  --color-series-4: #a4566f;
 
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -39,8 +44,8 @@
   body {
     @apply bg-bg text-fg antialiased;
     font-family: var(--font-sans);
-    background-image: radial-gradient(1100px 620px at 85% -12%, rgba(115, 66, 226, 0.13), transparent 62%),
-      radial-gradient(900px 520px at -12% 18%, rgba(207, 200, 197, 0.55), transparent 60%);
+    background-image: radial-gradient(1100px 620px at 85% -12%, rgba(201, 161, 74, 0.2), transparent 62%),
+      radial-gradient(900px 520px at -12% 18%, rgba(30, 58, 110, 0.1), transparent 60%);
     background-attachment: fixed;
   }
   /* Financial figures: tabular so columns align. */
@@ -57,7 +62,7 @@
     outline-offset: 2px;
   }
   ::selection {
-    background: rgba(115, 66, 226, 0.18);
+    background: rgba(201, 161, 74, 0.28);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -73,9 +78,9 @@
 .landing {
   --font-heading: var(--font-display), var(--font-inter), sans-serif;
   --font-body: var(--font-inter), 'Inter', sans-serif;
-  --color-text: #192837;
-  --color-accent: #7342e2;
-  --color-login-bg: #f2f2ee;
+  --color-text: #17202f;
+  --color-accent: #94701f;
+  --color-login-bg: #f3ede2;
   color-scheme: light;
 }
 

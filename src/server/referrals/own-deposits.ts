@@ -10,20 +10,12 @@ import { purposesAvailable } from '../offchain/holdings';
  * "self investment" and the info-only total business (business.ts) so both
  * always agree on what a member deposited.
  *
- * Offline deposits are contributions plus balance edits the administrator
- * marked as a deposit; balance decreases marked as a correction take back
- * from them (they undo money recorded by mistake), never below zero. Edits
- * not yet marked don't count. `withPurposes` is false until migration
- * 20261122000100 is applied: then only contributions count.
+ * Offline deposits are contributions plus all non-reversed balance adjustments
+ * (both deposit and correction edits, net of decreases and never below zero).
  */
 export function ownDepositsSql(withPurposes: boolean): string {
-  const edits = withPurposes
-    ? `union all
-          select o.holder_id, o.amount_micro from public.offchain_entries o
-            left join public.offchain_entry_purposes p on p.entry_id = o.id
-           where o.kind = 'adjustment' and (coalesce(p.purpose, 'deposit') = 'deposit' or (p.purpose = 'correction' and o.amount_micro < 0))
-             and not exists (select 1 from public.offchain_entries r where r.reverses_entry_id = o.id)`
-    : `union all
+  void withPurposes;
+  const edits = `union all
           select o.holder_id, o.amount_micro from public.offchain_entries o
            where o.kind = 'adjustment'
              and not exists (select 1 from public.offchain_entries r where r.reverses_entry_id = o.id)`;

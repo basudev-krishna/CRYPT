@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowDownLeft, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ArrowUpRight, Clock, LineChart, PiggyBank, Sparkles, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ArrowUpRight, Clock, History, LineChart, PiggyBank, Sparkles, TrendingUp, Wallet } from 'lucide-react';
 import { pageUser } from '@/server/http/auth';
 import { webDb } from '@/server/db';
 import { getDashboard, getUserSeries, listActivity } from '@/server/queries/user';
@@ -16,12 +16,15 @@ import { memberHolding, microToBase } from '@/server/offchain/holdings';
 import { heldLabel } from '@/components/ui/offchain';
 import { memberReturns } from '@/server/returns/service';
 import { listUnpostedMatchingRewards, matchingTotals } from '@/server/referrals/program';
+import { earningsWithdrawalBalance, listEarningsTransfers } from '@/server/returns/transfers';
+import { EarningsTransferSection } from '@/components/app/earnings-transfer-section';
 
 export const metadata: Metadata = { title: 'Overview' };
 
 const QUICK_ACTIONS = [
   { href: '/deposit', label: 'Deposit', hint: 'Add test USDT', icon: ArrowDownToLine },
   { href: '/withdraw', label: 'Withdraw', hint: 'Send to your wallet', icon: ArrowUpFromLine },
+  { href: '/withdraw#history', label: 'Withdrawal history', hint: 'Past payout requests', icon: History },
   { href: '/portfolio', label: 'Invest', hint: 'Join the pool', icon: LineChart },
   { href: '/transactions', label: 'History', hint: 'Every ledger entry', icon: ArrowLeftRight },
 ];
@@ -34,7 +37,7 @@ function greeting(): string {
 export default async function DashboardPage() {
   const user = await pageUser();
   const db = webDb();
-  const [d, series, activity, offPlatform, returns, matching, recentMatching] = await Promise.all([
+  const [d, series, activity, offPlatform, returns, matching, recentMatching, earningsTransfers] = await Promise.all([
     getDashboard(db, user.id),
     getUserSeries(db, user.id, 90),
     listActivity(db, user.id, 8),
@@ -44,22 +47,25 @@ export default async function DashboardPage() {
       if (err.code === '42P01' || err.code === '42703') return { subscriptions: [], accruals: [], totals: [] };
       throw err;
     }),
-    matchingTotals(db, user.id, undefined, 'all').catch(() => ({ open: 0n, posted: 0n, total: 0n, count: 0 })),
+    matchingTotals(db, user.id, undefined, 'matching').catch(() => ({ open: 0n, posted: 0n, total: 0n, count: 0 })),
     listUnpostedMatchingRewards(db, user.id, 8, true).catch(() => []),
+    listEarningsTransfers(db, user.id, 8).catch(() => []),
   ]);
+  const earningsWd = d.token ? await earningsWithdrawalBalance(db, user.id, d.token.id).catch(() => 0n) : 0n;
   const dec = d.token?.decimals ?? 6;
   const sym = d.token?.symbol ?? 'USDT';
   // Money the administrator holds for them counts in their total, not in what they can withdraw.
   const held = offPlatform && offPlatform.balance > 0n ? microToBase(offPlatform.balance, dec) : 0n;
-  // Daily-return plans: principal (on the platform or handed over offline) and returns the company owes.
-  // Both count in the total; neither is withdrawable here until returns are credited to available.
-  // Offline principal enrolled from the off-platform balance is already in `held`, so only the rest is added.
+  // Daily-return plans: principal stays in the main balance; Daily ROI and Matching bonus stay in their own section until transferred.
   const rt = returns.totals.find((t) => Number(t.token_id) === d.token?.id) ?? returns.totals[0];
   const planPrincipal = rt ? BigInt(rt.principal) + BigInt(rt.offline_unheld) : 0n;
-  const returnsOwed = rt ? BigInt(rt.accrued) + BigInt(rt.payable) : 0n;
+  const dailyRoiPayable = rt ? BigInt(rt.payable) : 0n;
+  const dailyRoiAccruing = rt ? BigInt(rt.accrued) : 0n;
   const matchingOwed = matching.open;
-  const total = d.totalAccountValue + held + planPrincipal + returnsOwed + matchingOwed;
-  // Recent activity: ledger entries, administrator off-platform entries, and matching bonuses, newest first.
+  const total = d.totalAccountValue + held + planPrincipal + earningsWd;
+  const availableWithEarnings = d.available + earningsWd;
+  const activityEntryIds = new Set(activity.map((a) => a.entryId));
+  // Recent activity: ledger entries, administrator off-platform entries, matching bonuses, and earnings transfers, newest first.
   const recent = [
     ...activity.map((a) => ({
       key: `l:${a.entryId}`,
@@ -85,6 +91,16 @@ export default async function DashboardPage() {
       pending: 0n,
       reserved: 0n,
     })),
+    ...earningsTransfers
+      .filter((t) => !activityEntryIds.has(t.entryId))
+      .map((t) => ({
+        key: `t:${t.entryId}`,
+        at: new Date(t.postedAt),
+        label: EVENT_LABELS[t.eventType] ?? t.eventType,
+        cash: t.amountBase,
+        pending: 0n,
+        reserved: 0n,
+      })),
   ]
     .sort((x, y) => y.at.getTime() - x.at.getTime())
     .slice(0, 8);
@@ -98,25 +114,27 @@ export default async function DashboardPage() {
   const perfAvailable = d.performance.month.periods > 0 && !d.position?.latestValuationFailed;
   const name = d.profile?.displayName?.split(' ')[0];
   const slices = [
-    { key: 'available', label: 'Available', amount: d.available },
+    { key: 'available', label: 'Available', amount: availableWithEarnings },
     { key: 'invested', label: 'Invested (est.)', amount: d.investmentValue },
     { key: 'pending', label: 'Pending investment', amount: d.pendingSubscription },
     { key: 'reserved', label: 'Reserved for withdrawals', amount: d.reserved },
     { key: 'held', label: 'Recorded by the administrator', amount: held },
     { key: 'principal', label: 'Plan principal', amount: planPrincipal },
-    { key: 'owed', label: 'Daily returns owed (not yet paid)', amount: returnsOwed },
-    { key: 'matching', label: 'Matching bonus', amount: matchingOwed },
   ].map((s) => ({ key: s.key, label: s.label, value: baseToChart(s.amount, dec), display: `${fmt(s.amount, dec, 6)} ${sym}` }));
 
   return (
     <>
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <header className="relative mb-6 overflow-hidden rounded-[var(--radius-card)] bg-white/70 px-5 py-6 ring-1 ring-black/5 backdrop-blur-sm sm:px-7 sm:py-7">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-gold/25 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-28 left-1/3 h-56 w-56 rounded-full bg-accent/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="flex items-center gap-1.5 text-sm text-fg-muted">
-              <Sparkles size={14} className="text-accent" aria-hidden /> {greeting()}
+              <Sparkles size={14} className="text-gold" aria-hidden /> {greeting()}
               {name ? `, ${name}` : ''}
             </p>
             <h1 className="mt-1 font-heading text-[clamp(1.7rem,3.2vw,2.4rem)] leading-tight">Your account</h1>
+            <p className="mt-1 text-xs text-fg-subtle">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</p>
           </div>
           <div className="flex gap-2">
             <ButtonLink href="/deposit">
@@ -126,7 +144,8 @@ export default async function DashboardPage() {
               <ArrowUpFromLine size={16} aria-hidden /> Withdraw
             </ButtonLink>
           </div>
-        </header>
+        </div>
+      </header>
 
       {d.profile && d.profile.accountStatus !== 'active' ? (
         <div className="mb-6">
@@ -139,10 +158,10 @@ export default async function DashboardPage() {
 
       <div className={`grid gap-4 sm:grid-cols-2 ${group ? '' : 'xl:grid-cols-4'}`}>
         <div>
-          <Stat emphasis icon={Wallet} label="Total account value" value={<Money value={total} decimals={dec} symbol={sym} maxFraction={6} className="[&>span]:text-white/70" />} badge={d.isSimulated ? <SimulatedBadge /> : null} sub={`${group ? 'Available + reserved for withdrawals' : 'Available + reserved + pending + investments'}${planPrincipal + returnsOwed > 0n ? ' + plan principal + returns owed' : ''}${matchingOwed > 0n ? ' + matching bonus' : ''}`} />
+          <Stat emphasis icon={Wallet} label="Total account value" value={<Money value={total} decimals={dec} symbol={sym} maxFraction={6} className="[&>span]:text-white/70" />} badge={d.isSimulated ? <SimulatedBadge /> : null} sub={`${group ? 'Available + reserved for withdrawals' : 'Available + reserved + pending + investments'}${held + planPrincipal > 0n ? ' + plan principal' : ''} (excludes Daily ROI & Matching)`} />
         </div>
         <div>
-          <Stat icon={PiggyBank} label="Available to withdraw" value={<Money value={d.available} decimals={dec} symbol={sym} />} sub={<>Reserved: <Money value={d.reserved} decimals={dec} /></>} />
+          <Stat icon={PiggyBank} label="Available to withdraw" value={<Money value={availableWithEarnings} decimals={dec} symbol={sym} />} sub={<>Reserved: <Money value={d.reserved} decimals={dec} /></>} />
         </div>
         {group ? null : (
           <>
@@ -162,10 +181,10 @@ export default async function DashboardPage() {
         )}
       </div>
 
-      <div className={`mt-4 grid grid-cols-2 gap-3 ${group ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
+      <div className={`mt-4 grid grid-cols-2 gap-3 ${group ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
         {quickActions.map(({ href, label, hint, icon: Icon }) => (
           <Link key={href} href={href} className="group flex items-center gap-3 rounded-2xl bg-white/70 p-3.5 ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:ring-accent/30">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent transition group-hover:bg-accent group-hover:text-white">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold-ink transition group-hover:bg-navy group-hover:text-gold-light">
               <Icon size={18} aria-hidden />
             </span>
             <span className="min-w-0">
@@ -176,6 +195,16 @@ export default async function DashboardPage() {
           </Link>
         ))}
       </div>
+
+      <EarningsTransferSection
+        className="mt-6"
+        symbol={sym}
+        decimals={dec}
+        dailyRoiPayableBase={dailyRoiPayable.toString()}
+        dailyRoiAccruingBase={dailyRoiAccruing.toString()}
+        matchingBonusBase={matchingOwed.toString()}
+        earningsWithdrawableBase={earningsWd.toString()}
+      />
 
       {group ? null : (
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.7fr_1fr]">
@@ -203,7 +232,7 @@ export default async function DashboardPage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.7fr_1fr]">
         <div>
           <Card className="h-full">
-            <CardHeader title="Recent activity" action={<Link href="/transactions" className="text-xs font-medium text-accent hover:underline">All transactions →</Link>} />
+            <CardHeader title="Recent activity" action={<Link href="/transactions" className="inline-flex h-8 items-center gap-1 rounded-full border border-line bg-white px-3 text-xs font-medium text-fg-muted transition-colors hover:border-accent/50 hover:text-accent">All transactions <ArrowUpRight size={13} aria-hidden /></Link>} />
             {recent.length ? (
               <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[19px] before:top-3 before:w-px before:bg-line">
                 {recent.map((a) => {

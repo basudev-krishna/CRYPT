@@ -188,7 +188,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
       <div className="mt-6">
         <Card>
           <CardHeader title={`Adjustments (${adjustments.length})`} />
-          <Table head={['When', 'Change', 'Reason', 'Status', canAdjust ? 'Fix' : '']}>
+          <Table pageSize={10} noun="adjustments" head={['When', 'Change', 'Reason', 'Status', canAdjust ? 'Fix' : '']}>
             {adjustments.map((a) => (
               <tr key={a.id}>
                 <Td className="text-fg-muted">{dateTime(a.created_at)}</Td>
@@ -239,7 +239,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           {tree ? <TeamTree node={tree} hrefFor={(n) => `/admin/users/${n.userId}`} /> : null}
           {history.length ? (
             <div className="mt-4">
-              <Table head={['When', 'Change', 'Detail', 'Reason']}>
+              <Table pageSize={10} noun="changes" head={['When', 'Change', 'Detail', 'Reason']}>
                 {history.map((h, i) => (
                   <tr key={i}>
                     <Td className="text-fg-muted">{dateTime(h.at)}</Td>
@@ -284,7 +284,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
         ) : null}
         {corrections.length ? (
           <div className="mt-4">
-            <Table head={['When', 'Correction', 'By', 'Reason']}>
+            <Table pageSize={10} noun="corrections" head={['When', 'Correction', 'By', 'Reason']}>
               {corrections.map((c) => (
                 <tr key={c.id}>
                   <Td className="text-fg-muted">{dateTime(c.created_at)}</Td>
@@ -304,7 +304,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
       <div className="mt-6">
         <Card>
           <CardHeader title="Risk events" />
-          <Table head={['When', 'Kind', 'Severity', 'Status']}>
+          <Table pageSize={10} noun="flags" head={['When', 'Kind', 'Severity', 'Status']}>
             {(detail.risk as { id: string; kind: string; severity: string; status: string; created_at: Date }[]).map((r) => (
               <tr key={r.id}><Td className="text-fg-muted">{dateTime(r.created_at)}</Td><Td>{r.kind}</Td><Td>{r.severity}</Td><Td>{r.status}</Td></tr>
             ))}
@@ -313,7 +313,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
       </div>
       <Card className="mt-6">
         <CardHeader title="Ledger activity" />
-        <Table head={['When', 'Event', 'Available Δ', 'Reserved Δ', 'Pending Δ']}>
+        <Table pageSize={15} noun="entries" limit={30} head={['When', 'Event', 'Available Δ', 'Reserved Δ', 'Pending Δ']}>
           {activity.map((a) => (
             <tr key={a.entryId}><Td className="text-fg-muted">{dateTime(a.postedAt)}</Td><Td>{EVENT_LABELS[a.eventType] ?? a.eventType}</Td>
               <Td><Money value={a.cashDelta} decimals={6} signed /></Td><Td><Money value={a.reservedDelta} decimals={6} signed /></Td><Td><Money value={a.pendingDelta} decimals={6} signed /></Td></tr>
@@ -322,10 +322,10 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
       </Card>
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Card><CardHeader title="Deposits" />
-          <Table head={['When', 'Amount', 'Status']}>{deposits.map((d) => <tr key={d.id}><Td className="text-fg-muted">{dateTime(d.detected_at)}</Td><Td><Money value={d.amount} decimals={d.decimals} /></Td><Td><DepositStatus status={d.status} /></Td></tr>)}</Table>
+          <Table pageSize={10} noun="deposits" limit={20} head={['When', 'Amount', 'Status']}>{deposits.map((d) => <tr key={d.id}><Td className="text-fg-muted">{dateTime(d.detected_at)}</Td><Td><Money value={d.amount} decimals={d.decimals} /></Td><Td><DepositStatus status={d.status} /></Td></tr>)}</Table>
         </Card>
         <Card><CardHeader title="Withdrawals" />
-          <Table head={['When', 'Amount', 'Status']}>{withdrawals.map((w) => <tr key={w.id}><Td className="text-fg-muted">{dateTime(w.created_at)}</Td><Td><Money value={w.amount} decimals={w.decimals} /></Td><Td><WithdrawalStatus status={w.status} /></Td></tr>)}</Table>
+          <Table pageSize={10} noun="withdrawals" limit={20} head={['When', 'Amount', 'Status']}>{withdrawals.map((w) => <tr key={w.id}><Td className="text-fg-muted">{dateTime(w.created_at)}</Td><Td><Money value={w.amount} decimals={w.decimals} /></Td><Td><WithdrawalStatus status={w.status} /></Td></tr>)}</Table>
         </Card>
       </div>
     </>

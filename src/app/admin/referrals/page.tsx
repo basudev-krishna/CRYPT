@@ -101,7 +101,7 @@ export default async function AdminReferralsPage({ searchParams }: { searchParam
 
       <Card className="mt-6">
         <CardHeader title={`Rewards (${rewards.length})`} subtitle="Approve or reject each reward with a documented note. Approved rewards are paid by the worker when the fund covers them." />
-        <Table
+        <Table pageSize={25} noun="commissions"
           head={['Qualified', 'Referrer', 'Referred member', 'Amount', 'Status', 'Policy', canReview ? 'Decision' : '']}
           empty={rewards.length ? null : <EmptyState title="No rewards yet">{policy?.params.enabled ? 'Rewards appear here when a referral qualifies.' : 'Switch the program on below to start recording rewards.'}</EmptyState>}
         >
@@ -158,7 +158,7 @@ export default async function AdminReferralsPage({ searchParams }: { searchParam
         )}
         {history.length ? (
           <div className="mt-6">
-            <Table head={['Version', 'Saved', 'By', 'On', 'Amount', 'Reason']}>
+            <Table pageSize={10} noun="versions" head={['Version', 'Saved', 'By', 'On', 'Amount', 'Reason']}>
               {history.map((h) => (
                 <tr key={h.version}>
                   <Td>v{h.version}</Td>
@@ -190,7 +190,7 @@ export default async function AdminReferralsPage({ searchParams }: { searchParam
 
       <Card className="mt-6">
         <CardHeader title="By referrer" />
-        <Table head={['Referrer', 'Member', 'Referred', 'Qualified', 'Latest referral']} empty={sponsors.length ? null : <EmptyState title="No referrals yet" />}>
+        <Table pageSize={25} noun="referrers" head={['Referrer', 'Member', 'Referred', 'Qualified', 'Latest referral']} empty={sponsors.length ? null : <EmptyState title="No referrals yet" />}>
           {sponsors.map((s) => (
             <tr key={s.userId}>
               <Td><Link className="text-accent hover:underline" href={`/admin/users/${s.userId}`}>{s.email}</Link></Td>
@@ -205,7 +205,7 @@ export default async function AdminReferralsPage({ searchParams }: { searchParam
 
       <Card className="mt-6">
         <CardHeader title={`All referrals (${referrals.length})`} />
-        <Table head={['Joined', 'Member', 'Referred by', 'Status', 'First deposit credited']} empty={referrals.length ? null : <EmptyState title="No referrals yet" />}>
+        <Table pageSize={25} noun="members" head={['Joined', 'Member', 'Referred by', 'Status', 'First deposit credited']} empty={referrals.length ? null : <EmptyState title="No referrals yet" />}>
           {referrals.map((r) => (
             <tr key={r.userId}>
               <Td className="text-fg-muted">{dateTime(r.joinedAt)}</Td>

@@ -15,9 +15,9 @@ export interface ChartPoint {
 // Recessive chart chrome on the light paper surface; series colours match --color-series-*.
 const GRID = '#ece8e1';
 const AXIS = '#7d8996';
-const ACCENT = '#7342e2';
+const ACCENT = '#1e3a6e';
 const SIM = '#8a4fd8';
-export const SERIES = ['#7342e2', '#1f9e89', '#e0952a', '#3d7be0'] as const;
+export const SERIES = ['#1e3a6e', '#c9a14a', '#1f9e89', '#a4566f'] as const;
 const tooltipStyle = { background: '#ffffff', border: '1px solid #e4e0d8', borderRadius: 14, fontSize: 12, boxShadow: '0 12px 32px -12px rgba(25,40,55,0.25)', padding: '8px 12px' };
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -112,7 +112,7 @@ export function PnlBars({ data }: { data: ChartPoint[] }) {
           <XAxis dataKey="t" tickFormatter={fmtDate} stroke={AXIS} fontSize={11} tickLine={false} axisLine={false} minTickGap={40} />
           <YAxis stroke={AXIS} fontSize={11} tickLine={false} axisLine={false} width={56} />
           <ReferenceLine y={0} stroke="#d3cdc4" />
-          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(115,66,226,0.06)' }} labelFormatter={(v) => new Date(String(v)).toLocaleString()} />
+          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(30,58,110,0.06)' }} labelFormatter={(v) => new Date(String(v)).toLocaleString()} />
           <Bar dataKey="v" maxBarSize={24} radius={[4, 4, 0, 0]} animationDuration={600}>
             {points.map((p, i) => (
               <Cell key={i} fill={p.v >= 0 ? '#11865c' : '#d23f3f'} />
@@ -134,7 +134,7 @@ export function SignupBars({ data }: { data: { day: string; n: number }[] }) {
           <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis dataKey="day" tickFormatter={label} stroke={AXIS} fontSize={11} tickLine={false} axisLine={false} minTickGap={24} />
           <YAxis stroke={AXIS} fontSize={11} tickLine={false} axisLine={false} width={28} allowDecimals={false} />
-          <Tooltip cursor={{ fill: 'rgba(115,66,226,0.06)' }} contentStyle={tooltipStyle} labelFormatter={(v) => label(String(v))} formatter={(v) => [String(v), 'Sign-ups']} />
+          <Tooltip cursor={{ fill: 'rgba(30,58,110,0.06)' }} contentStyle={tooltipStyle} labelFormatter={(v) => label(String(v))} formatter={(v) => [String(v), 'Sign-ups']} />
           <Bar dataKey="n" fill={ACCENT} maxBarSize={24} radius={[4, 4, 0, 0]} animationDuration={600} />
         </BarChart>
       </ResponsiveContainer>

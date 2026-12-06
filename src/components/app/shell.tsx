@@ -20,6 +20,7 @@ const USER_NAV: NavSection[] = [
       { href: '/deposit', label: 'Deposit', icon: 'deposit' },
       { href: '/withdraw', label: 'Withdraw', icon: 'withdraw' },
       { href: '/returns', label: 'Daily returns', icon: 'returns' },
+      { href: '/compounding', label: 'Compounding', icon: 'compounding' },
       { href: '/transactions', label: 'Transactions', icon: 'transactions' },
     ],
   },
@@ -95,7 +96,7 @@ export function Logo() {
 
 function Avatar({ email }: { email: string }) {
   return (
-    <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#7342e2] to-[#a07cf4] text-xs font-semibold uppercase text-white">
+    <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-navy to-accent text-xs font-semibold uppercase text-gold-light ring-1 ring-gold/50">
       {email.slice(0, 1)}
     </span>
   );
@@ -111,7 +112,7 @@ export function AppShell({ children, email, isStaff, variant = 'user' }: { child
   const switchLink = isStaff ? (variant === 'admin' ? { href: '/dashboard', label: '← Customer view' } : { href: '/admin', label: 'Staff console →' }) : undefined;
   return (
     <div className="mx-auto flex min-h-[calc(100vh-30px)] max-w-[1440px] gap-6 lg:px-4 lg:py-4">
-      <aside className="sticky top-4 hidden h-[calc(100vh-62px)] w-64 shrink-0 flex-col rounded-[var(--radius-card)] bg-white/70 px-3 py-5 ring-1 ring-black/5 backdrop-blur-md lg:flex">
+      <aside className="sticky top-4 hidden h-[calc(100vh-62px)] w-64 shrink-0 flex-col rounded-[var(--radius-card)] bg-white/75 px-3 py-5 shadow-[0_1px_2px_rgba(25,40,55,0.04),0_12px_32px_-16px_rgba(25,40,55,0.18)] ring-1 ring-black/5 backdrop-blur-md lg:flex">
         <div className="px-3">
           <Logo />
         </div>
@@ -125,10 +126,13 @@ export function AppShell({ children, email, isStaff, variant = 'user' }: { child
               {switchLink.label}
             </NavLink>
           ) : null}
-          <div className="flex items-center gap-2.5 rounded-xl px-3 py-2">
+          <div className="flex items-center gap-2.5 rounded-2xl bg-surface-2 px-3 py-2.5 ring-1 ring-line/70">
             <Avatar email={email} />
-            <span className="min-w-0 flex-1 truncate text-xs text-fg-muted" title={email}>
-              {email}
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-fg-subtle">{variant === 'admin' ? 'Staff' : 'Signed in'}</span>
+              <span className="block truncate text-xs text-fg" title={email}>
+                {email}
+              </span>
             </span>
           </div>
         </div>

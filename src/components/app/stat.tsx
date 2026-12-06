@@ -22,14 +22,14 @@ export function Stat({
     <Card
       className={clsx(
         'group relative overflow-hidden [transition:transform_.25s,box-shadow_.3s] hover:-translate-y-0.5',
-        emphasis && 'bg-gradient-to-br from-[#7342e2] via-[#8656ee] to-[#a07cf4] text-white ring-0',
+        emphasis && 'bg-gradient-to-br from-navy via-accent-strong to-accent text-white ring-1 ring-gold/30',
       )}
     >
-      {emphasis ? <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/15 blur-2xl" /> : null}
+      {emphasis ? <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-gold/30 blur-2xl" /> : null}
       <div className="relative flex items-center justify-between gap-2">
         <p className={clsx('flex items-center gap-2 text-xs font-medium uppercase tracking-wider', emphasis ? 'text-white/80' : 'text-fg-muted')}>
           {Icon ? (
-            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl transition-transform group-hover:scale-110', emphasis ? 'bg-white/20 text-white' : 'bg-accent/10 text-accent')}>
+            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl transition-transform group-hover:scale-110', emphasis ? 'bg-gold/20 text-gold-light ring-1 ring-gold/40' : 'bg-gold/15 text-gold-ink')}>
               <Icon size={15} aria-hidden />
             </span>
           ) : null}

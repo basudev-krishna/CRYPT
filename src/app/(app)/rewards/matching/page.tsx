@@ -13,6 +13,8 @@ import { pct, Progress, RewardsHeader, share, Usd } from '@/components/app/rewar
 import { dateTime } from '@/lib/format';
 import { teamBusiness } from '@/server/referrals/business';
 import { TotalBusinessCard } from '@/components/app/business-card';
+import { earningsWithdrawalBalance } from '@/server/returns/transfers';
+import { EarningsTransferSection } from '@/components/app/earnings-transfer-section';
 
 export const metadata: Metadata = { title: 'Matching bonus' };
 
@@ -37,9 +39,10 @@ export default async function MatchingPage() {
       throw err;
     }),
   ]);
-  const [income, matching] = await Promise.all([
+  const [income, matching, earningsWd] = await Promise.all([
     d.token ? getRewardIncome(db, user.id, d.token.id) : Promise.resolve(0n),
     matchingTotals(db, user.id, d.token?.id),
+    d.token ? earningsWithdrawalBalance(db, user.id, d.token.id).catch(() => 0n) : Promise.resolve(0n),
   ]);
   const dec = d.token?.decimals ?? 6;
   const sym = d.token?.symbol ?? 'USDT';
@@ -47,13 +50,13 @@ export default async function MatchingPage() {
   const held = holding && holding.balance > 0n ? microToBase(holding.balance, dec) : 0n;
   const rt = returns.totals.find((t) => Number(t.token_id) === d.token?.id) ?? returns.totals[0];
   const planPrincipal = rt ? BigInt(rt.principal) + BigInt(rt.offline_unheld) : 0n;
-  const returnsOwed = rt ? BigInt(rt.accrued) + BigInt(rt.payable) : 0n;
   const rewards = o.rewards.filter((r) => r.kind === 'matching');
   // Matching bonuses the administrator added by hand (held with them, not withdrawable).
   const manual = (holding?.entries ?? []).filter((e) => e.category === 'matching_bonus');
   const manualTotal = manual.filter((e) => !e.reversed).reduce((s, e) => s + e.amountMicro, 0n);
   const matchingEarnedTotal = matching.total + microToBase(manualTotal, dec);
-  const totalBalance = d.totalAccountValue + held + planPrincipal + returnsOwed + matching.open;
+  const totalBalance = d.totalAccountValue + held + planPrincipal + earningsWd;
+  const availableWithEarnings = d.available + earningsWd;
   const totalIncome = income + matching.open;
   return (
     <>
@@ -71,6 +74,16 @@ export default async function MatchingPage() {
 
       <TotalBusinessCard className="mt-6" business={business.get(user.id) ?? { left: 0n, right: 0n, own: 0n, leftCount: 0, rightCount: 0 }} />
 
+      <EarningsTransferSection
+        className="mt-6"
+        symbol={sym}
+        decimals={dec}
+        dailyRoiPayableBase="0"
+        matchingBonusBase={matching.open.toString()}
+        earningsWithdrawableBase={earningsWd.toString()}
+        showDailyRoi={false}
+      />
+
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader
@@ -80,9 +93,9 @@ export default async function MatchingPage() {
           <dl className="mb-5 grid gap-3 sm:grid-cols-3">
             {(
               [
-                ['Total balance', totalBalance, held > 0n ? 'Includes held principal, returns & matching' : 'Your whole account value'],
+                ['Total balance', totalBalance, held > 0n ? 'Main balance (excludes ROI & matching)' : 'Main balance (excludes ROI & matching)'],
                 ['Total income', totalIncome, 'All rewards & matching earned'],
-                ['Available to withdraw', d.available, 'Ready to withdraw now'],
+                ['Available to withdraw', availableWithEarnings, 'Ready to withdraw now'],
               ] as const
             ).map(([label, amount, hint]) => (
               <div key={label} className="rounded-xl bg-surface-3/60 p-3 ring-1 ring-black/5">
@@ -144,7 +157,7 @@ export default async function MatchingPage() {
 
       <Card className="mt-6">
         <CardHeader title={`Matching bonus added by the administrator (${manual.length})`} subtitle="Part of the balance you hold with the administrator; see Off-platform for the full record." />
-        <Table head={['Date', 'Amount', 'Reason']} empty={manual.length ? null : <EmptyState title="None yet" />}>
+        <Table pageSize={10} noun="entries" head={['Date', 'Amount', 'Reason']} empty={manual.length ? null : <EmptyState title="None yet" />}>
           {manual.map((e) => (
             <tr key={e.id}>
               <Td className="text-fg-muted">{e.occurredOn}</Td>
@@ -163,7 +176,7 @@ export default async function MatchingPage() {
           title={`Matching rewards (${matching.count})`}
           subtitle="Automatically calculated from your team's earnings and added to your balance and transaction history without needing to claim."
         />
-        <Table head={['Recorded', 'Level', 'From', 'Amount', 'Status', 'Credited']} empty={rewards.length ? null : <EmptyState title="No matching rewards yet" />}>
+        <Table pageSize={10} noun="rewards" head={['Recorded', 'Level', 'From', 'Amount', 'Status', 'Credited']} empty={rewards.length ? null : <EmptyState title="No matching rewards yet" />}>
           {rewards.map((r) => {
             const st = MATCHING_STATUS[r.status] ?? { tone: 'neutral' as const, label: r.status };
             return (

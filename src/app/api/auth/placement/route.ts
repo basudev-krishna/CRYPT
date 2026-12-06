@@ -18,5 +18,5 @@ export const GET = route(
     if (!availability) throw new ApiError('That referral id was not found.', 422, 'referral_not_found');
     return json(availability);
   },
-  { limit: 30, windowSeconds: 60 },
+  { limit: 500, windowSeconds: 60 },
 );

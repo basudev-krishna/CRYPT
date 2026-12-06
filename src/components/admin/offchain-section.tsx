@@ -93,7 +93,7 @@ export async function OffchainSection({
         <Notice tone="info">Only administrators can change off-platform records.</Notice>
       )}
       <div className="mt-6">
-        <Table head={['Date', 'Type', 'Amount', 'Reason', 'Recorded', canRecord ? 'Correct' : '']} empty={entries.length ? null : <EmptyState title="No entries yet" />}>
+        <Table pageSize={15} noun="entries" head={['Date', 'Type', 'Amount', 'Reason', 'Recorded', canRecord ? 'Correct' : '']} empty={entries.length ? null : <EmptyState title="No entries yet" />}>
           {entries.map((e) => (
             <tr key={e.id}>
               <Td className="text-fg-muted">{e.occurredOn}</Td>

@@ -22,6 +22,7 @@ import {
   LineChart,
   ScrollText,
   ShieldCheck,
+  TrendingUp,
   UserCheck,
   UserRound,
   Users,
@@ -52,6 +53,7 @@ export const NAV_ICONS = {
   audit: ScrollText,
   ledger: BookOpenCheck,
   returns: CalendarClock,
+  compounding: TrendingUp,
   support: LifeBuoy,
 } satisfies Record<string, LucideIcon>;
 export type NavIcon = keyof typeof NAV_ICONS;

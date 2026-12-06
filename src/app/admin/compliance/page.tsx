@@ -16,7 +16,7 @@ export default async function AdminCompliancePage() {
       <PageHeader title="Compliance review" description="Open risk events. Every decision requires a documented note and is recorded in the audit log." />
       <Card>
         <CardHeader title={`Open risk events (${risk.length})`} />
-        <Table head={['When', 'Kind', 'Severity', 'Subject', 'Status', 'Details', 'Resolve']} empty={risk.length ? null : <EmptyState title="No open risk events" />}>
+        <Table pageSize={25} noun="flags" limit={200} head={['When', 'Kind', 'Severity', 'Subject', 'Status', 'Details', 'Resolve']} empty={risk.length ? null : <EmptyState title="No open risk events" />}>
           {risk.map((r) => (
             <tr key={r.id}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(r.created_at)}</Td>

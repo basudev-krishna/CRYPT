@@ -39,7 +39,7 @@ export default async function OffPlatformMemberPage() {
       </div>
       <Card className="mt-6">
         <CardHeader title={`History (${holding.entries.length})`} subtitle="Every entry is permanent; corrections appear as separate entries." />
-        <Table head={['Date', 'Type', 'Amount', 'Reason']} empty={holding.entries.length ? null : <EmptyState title="No entries yet" />}>
+        <Table pageSize={10} noun="entries" head={['Date', 'Type', 'Amount', 'Reason']} empty={holding.entries.length ? null : <EmptyState title="No entries yet" />}>
           {holding.entries.map((e) => (
             <tr key={e.id}>
               <Td className="text-fg-muted">{e.occurredOn}</Td>

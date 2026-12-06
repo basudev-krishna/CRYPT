@@ -74,7 +74,7 @@ export default async function ReferralsPage() {
           title={`Your commissions (${commissions.length})`}
           subtitle={program ? `${describeReferralReward(program)} for each person you referred, shown as soon as it is earned. Claim it to have it paid to your available balance after approval.` : 'Referral commissions are not switched on at the moment.'}
         />
-        <Table
+        <Table pageSize={10} noun="referrals"
           head={['Referral', 'Joined', 'First deposit', 'Commission', 'Status', 'Paid', '']}
           empty={commissions.length ? null : <EmptyState title="No referrals yet">Share your link to get started.</EmptyState>}
         >
@@ -112,7 +112,7 @@ export default async function ReferralsPage() {
 
       <Card className="mt-6">
         <CardHeader title={`People you referred (${referred.length})`} />
-        <Table head={['Member', 'Joined', 'Status']} empty={referred.length ? null : <EmptyState title="No referrals yet">Share your link to get started.</EmptyState>}>
+        <Table pageSize={10} noun="members" head={['Member', 'Joined', 'Status']} empty={referred.length ? null : <EmptyState title="No referrals yet">Share your link to get started.</EmptyState>}>
           {referred.map((r) => (
             <tr key={r.memberCode}>
               <Td><Mono>{r.memberCode}</Mono></Td>

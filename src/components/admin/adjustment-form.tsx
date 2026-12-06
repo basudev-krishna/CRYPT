@@ -98,7 +98,7 @@ export function BalanceEditor({ userId, balance, display }: { userId: string; ba
                 Balance {balance} → {target.trim()} USDT. Is this a deposit or a correction?
               </p>
               <p className="text-xs text-fg-muted">
-                Deposit: money the member handed you; it counts in their deposits and total business. Correction: fixing a mistake; it does not.
+                Deposit: money the member handed you. Correction: fixing a mistake. Net positive adjustments count in member deposits, team volume, and total business.
               </p>
               <div className="flex flex-wrap gap-2">
                 {raise ? (

@@ -34,6 +34,7 @@ import { getDepositToken, getNetwork, getToken } from '../chains/registry';
 import type { ChainAdapter } from '../chains/types';
 import { CustodyUnavailableError, type CustodyProvider } from '../custody/types';
 import { evaluatePayout, evaluateRequest, type PolicyCheck } from './policy';
+import { earningsWithdrawalBalance } from '../returns/transfers';
 
 export class WithdrawalError extends Error {
   override name = 'WithdrawalError';
@@ -127,7 +128,9 @@ export async function createWithdrawal(db: Db, adapter: ChainAdapter, input: Cre
   });
   // Early, non-authoritative balance check for a clear error; the authoritative
   // check happens under the row lock in confirmWithdrawal.
-  const cashNow = await cachedBalance(db, await ensureAccount(db, 'user_cash', token.id, { userId: input.userId }));
+  const cashNow =
+    (await cachedBalance(db, await ensureAccount(db, 'user_cash', token.id, { userId: input.userId }))) +
+    (await earningsWithdrawalBalance(db, input.userId, token.id));
   decision.checks.push({ name: 'available_balance', result: cashNow >= amount ? 'pass' : 'fail' });
   if (cashNow < amount) decision.allowed = false;
 
@@ -169,7 +172,10 @@ export async function createWithdrawal(db: Db, adapter: ChainAdapter, input: Cre
  * Step-up confirmation. Requires MFA (AAL2) when the policy demands it, then
  * atomically reserves the funds. Returns true if a payout job should be queued.
  */
-export async function confirmWithdrawal(db: Db, args: { userId: string; withdrawalId: string; mfaVerified: boolean; actor: Actor }): Promise<{ status: string }> {
+export async function confirmWithdrawal(
+  db: Db,
+  args: { userId: string; withdrawalId: string; mfaVerified: boolean; actor: Actor; workerPool?: pg.Pool },
+): Promise<{ status: string }> {
   const w = await maybeOne<{ id: string; status: string; token_id: number; amount_base: string; created_at: Date }>(
     db,
     'select id, status, token_id, amount_base::text, created_at from public.withdrawal_requests where id = $1 and user_id = $2 for update',
@@ -191,55 +197,133 @@ export async function confirmWithdrawal(db: Db, args: { userId: string; withdraw
   const cash = await ensureAccount(db, 'user_cash', tokenId, { userId: args.userId });
   const reserved = await ensureAccount(db, 'user_reserved', tokenId, { userId: args.userId });
 
-  // Serialize with every other spend from this account, then re-check limits under the lock.
+  // Serialize with every other spend from this account and from transferred earnings balance.
   const available = await lockBalance(db, cash);
+  await db.query("select pg_advisory_xact_lock(hashtext('earnings_wd:' || $1::text || ':' || $2::text))", [args.userId, tokenId]);
+  const earningsAvailable = await earningsWithdrawalBalance(db, args.userId, tokenId);
+
   if (await isControlEnabled(db, 'withdrawals_paused')) throw new WithdrawalError('Withdrawals are paused', 'paused');
   const u = await usage(db, args.userId, w.id);
   if (u.userDaily + amount > policy.params.user_daily_limit_base) throw new WithdrawalError('Daily withdrawal limit reached', 'limit');
-  if (available < amount) throw new WithdrawalError('Insufficient available balance', 'insufficient_balance');
+  if (available + earningsAvailable < amount) throw new WithdrawalError('Insufficient available balance', 'insufficient_balance');
 
-  const entryId = await postEntry(db, {
-    idempotencyKey: `withdrawal:${w.id}:reserve`,
-    eventType: 'withdrawal_reserved',
-    sourceType: 'withdrawal',
-    sourceId: w.id,
-    description: 'Funds reserved for withdrawal',
-    postedBy: `${args.actor.type}:${args.actor.id}`,
-    lines: transfer(cash, reserved, amount),
-  });
+  let entryId: string;
+  if (available >= amount) {
+    entryId = await postEntry(db, {
+      idempotencyKey: `withdrawal:${w.id}:reserve`,
+      eventType: 'withdrawal_reserved',
+      sourceType: 'withdrawal',
+      sourceId: w.id,
+      description: 'Funds reserved for withdrawal',
+      postedBy: `${args.actor.type}:${args.actor.id}`,
+      lines: transfer(cash, reserved, amount),
+    });
+  } else {
+    if (!args.workerPool) throw new WithdrawalError('Worker ledger connection unavailable for earnings withdrawal', 'internal_error');
+    const cashPart = available > 0n ? available : 0n;
+    const earningsPart = amount - cashPart;
+    entryId = await withTransaction(args.workerPool, async (wdb) => {
+      const equity = await ensureAccount(wdb, 'owner_equity', tokenId);
+      const lines = [
+        ...(cashPart > 0n ? transfer(cash, reserved, cashPart) : []),
+        { accountId: equity, direction: 'D' as const, amount: earningsPart, memo: 'earnings withdrawal reserve' },
+        { accountId: equity, direction: 'C' as const, amount: earningsPart, memo: 'earnings withdrawal reserve' },
+      ];
+      return postEntry(wdb, {
+        idempotencyKey: `withdrawal:${w.id}:reserve`,
+        eventType: 'earnings_withdrawal_reserved',
+        sourceType: 'withdrawal',
+        sourceId: w.id,
+        description: 'Transferred earnings reserved for withdrawal',
+        postedBy: `${args.actor.type}:${args.actor.id}`,
+        lines,
+        metadata: {
+          userId: args.userId,
+          tokenId,
+          amountBase: earningsPart.toString(),
+          cashReservedBase: cashPart.toString(),
+        },
+      });
+    });
+  }
   await db.query("update public.withdrawal_requests set status = 'reserved', reserve_entry_id = $2, confirmed_by_user_at = now() where id = $1", [w.id, entryId]);
   await recordAudit(db, args.actor, 'withdrawal.confirmed', { type: 'withdrawal', id: w.id }, { mfa: args.mfaVerified });
   return { status: 'reserved' };
 }
 
-async function release(db: Db, w: { id: string; user_id: string; token_id: number; amount_base: string }, reason: string, postedBy: string): Promise<string> {
+async function release(
+  db: Db,
+  w: { id: string; user_id: string; token_id: number; amount_base: string; reserve_entry_id: string | null },
+  reason: string,
+  postedBy: string,
+  workerPool?: pg.Pool,
+): Promise<string> {
   const tokenId = Number(w.token_id);
   const cash = await ensureAccount(db, 'user_cash', tokenId, { userId: w.user_id });
   const reserved = await ensureAccount(db, 'user_reserved', tokenId, { userId: w.user_id });
-  const entryId = await postEntry(db, {
-    idempotencyKey: `withdrawal:${w.id}:release`,
-    eventType: 'withdrawal_released',
-    sourceType: 'withdrawal',
-    sourceId: w.id,
-    description: `Reservation released: ${reason}`,
-    postedBy,
-    lines: transfer(reserved, cash, parseBase(w.amount_base)),
-  });
+
+  const reserveEntry = w.reserve_entry_id
+    ? await maybeOne<{ event_type: string; metadata: Record<string, unknown> }>(
+        db,
+        'select event_type, metadata from public.journal_entries where id = $1',
+        [w.reserve_entry_id],
+      )
+    : null;
+
+  let entryId: string;
+  if (reserveEntry?.event_type === 'earnings_withdrawal_reserved') {
+    const earningsPart = parseBase(String(reserveEntry.metadata?.amountBase ?? w.amount_base));
+    const cashPart = parseBase(String(reserveEntry.metadata?.cashReservedBase ?? '0'));
+    const runPost = async (postDb: Db) => {
+      const equity = await ensureAccount(postDb, 'owner_equity', tokenId);
+      const lines = [
+        ...(cashPart > 0n ? transfer(reserved, cash, cashPart) : []),
+        { accountId: equity, direction: 'D' as const, amount: earningsPart, memo: 'earnings withdrawal release' },
+        { accountId: equity, direction: 'C' as const, amount: earningsPart, memo: 'earnings withdrawal release' },
+      ];
+      return postEntry(postDb, {
+        idempotencyKey: `withdrawal:${w.id}:release`,
+        eventType: 'earnings_withdrawal_released',
+        sourceType: 'withdrawal',
+        sourceId: w.id,
+        description: `Reservation released: ${reason}`,
+        postedBy,
+        lines,
+        metadata: {
+          userId: w.user_id,
+          tokenId,
+          amountBase: earningsPart.toString(),
+          cashReleasedBase: cashPart.toString(),
+        },
+      });
+    };
+    entryId = workerPool ? await withTransaction(workerPool, runPost) : await runPost(db);
+  } else {
+    entryId = await postEntry(db, {
+      idempotencyKey: `withdrawal:${w.id}:release`,
+      eventType: 'withdrawal_released',
+      sourceType: 'withdrawal',
+      sourceId: w.id,
+      description: `Reservation released: ${reason}`,
+      postedBy,
+      lines: transfer(reserved, cash, parseBase(w.amount_base)),
+    });
+  }
   await db.query('update public.withdrawal_requests set release_entry_id = $2 where id = $1', [w.id, entryId]);
   return entryId;
 }
 
-export async function cancelWithdrawal(db: Db, args: { userId: string; withdrawalId: string; actor: Actor }): Promise<void> {
-  const w = await maybeOne<{ id: string; user_id: string; status: string; token_id: number; amount_base: string }>(
+export async function cancelWithdrawal(db: Db, args: { userId: string; withdrawalId: string; actor: Actor; workerPool?: pg.Pool }): Promise<void> {
+  const w = await maybeOne<{ id: string; user_id: string; status: string; token_id: number; amount_base: string; reserve_entry_id: string | null }>(
     db,
-    'select id, user_id, status, token_id, amount_base::text from public.withdrawal_requests where id = $1 and user_id = $2 for update',
+    'select id, user_id, status, token_id, amount_base::text, reserve_entry_id from public.withdrawal_requests where id = $1 and user_id = $2 for update',
     [args.withdrawalId, args.userId],
   );
   if (!w) throw new WithdrawalError('Withdrawal not found', 'not_found');
   if (w.status === 'pending_verification') {
     await db.query("update public.withdrawal_requests set status = 'cancelled', status_reason = 'cancelled by user' where id = $1", [w.id]);
   } else if (w.status === 'reserved') {
-    await release(db, w, 'cancelled by user', `${args.actor.type}:${args.actor.id}`);
+    await release(db, w, 'cancelled by user', `${args.actor.type}:${args.actor.id}`, args.workerPool);
     await db.query("update public.withdrawal_requests set status = 'cancelled', status_reason = 'cancelled by user' where id = $1", [w.id]);
   } else {
     throw new WithdrawalError('This withdrawal can no longer be cancelled', 'invalid_state');
@@ -269,10 +353,11 @@ interface WRow {
   requires_manual_review: boolean;
   compliance_hold: boolean;
   reviewed_by: string | null;
+  reserve_entry_id: string | null;
 }
 
 const W_COLS =
-  'id, user_id, network_id, token_id, destination_address, amount_base::text, fee_base::text, net_amount_base::text, status, requires_manual_review, compliance_hold, reviewed_by';
+  'id, user_id, network_id, token_id, destination_address, amount_base::text, fee_base::text, net_amount_base::text, status, requires_manual_review, compliance_hold, reviewed_by, reserve_entry_id';
 
 async function hotWallet(db: Db, networkId: number): Promise<string> {
   const r = await maybeOne<{ address: string }>(
@@ -526,10 +611,31 @@ export async function monitorWithdrawal(pool: pg.Pool, deps: PayoutDeps, withdra
       const reserved = await ensureAccount(db, 'user_reserved', tokenId, { userId: w.user_id });
       const treasury = await ensureAccount(db, 'treasury_hot', tokenId);
       const fee = parseBase(w.fee_base);
-      const lines = [
-        { accountId: reserved, direction: 'D' as const, amount: parseBase(w.amount_base) },
-        { accountId: treasury, direction: 'C' as const, amount: parseBase(w.net_amount_base), memo: 'sent on chain' },
-      ];
+      const reserveEntry = w.reserve_entry_id
+        ? await maybeOne<{ event_type: string; metadata: Record<string, unknown> }>(
+            db,
+            'select event_type, metadata from public.journal_entries where id = $1',
+            [w.reserve_entry_id],
+          )
+        : null;
+      const lines =
+        reserveEntry?.event_type === 'earnings_withdrawal_reserved'
+          ? [
+              ...(parseBase(String(reserveEntry.metadata?.cashReservedBase ?? '0')) > 0n
+                ? [{ accountId: reserved, direction: 'D' as const, amount: parseBase(String(reserveEntry.metadata?.cashReservedBase ?? '0')) }]
+                : []),
+              {
+                accountId: await ensureAccount(db, 'owner_equity', tokenId),
+                direction: 'D' as const,
+                amount: parseBase(String(reserveEntry.metadata?.amountBase ?? w.amount_base)),
+                memo: 'earnings withdrawal settled',
+              },
+              { accountId: treasury, direction: 'C' as const, amount: parseBase(w.net_amount_base), memo: 'sent on chain' },
+            ]
+          : [
+              { accountId: reserved, direction: 'D' as const, amount: parseBase(w.amount_base) },
+              { accountId: treasury, direction: 'C' as const, amount: parseBase(w.net_amount_base), memo: 'sent on chain' },
+            ];
       if (fee > 0n) lines.push({ accountId: await ensureAccount(db, 'fee_revenue', tokenId), direction: 'C' as const, amount: fee, memo: 'withdrawal fee' });
       const entryId = await postEntry(db, {
         idempotencyKey: `withdrawal:${w.id}:settle`,
@@ -568,7 +674,10 @@ export async function monitorWithdrawal(pool: pg.Pool, deps: PayoutDeps, withdra
 // -----------------------------------------------------------------------------
 // Staff actions
 // -----------------------------------------------------------------------------
-export async function reviewWithdrawal(db: Db, args: { withdrawalId: string; decision: 'approve' | 'reject'; note: string; staffUserId: string; actor: Actor }): Promise<void> {
+export async function reviewWithdrawal(
+  db: Db,
+  args: { withdrawalId: string; decision: 'approve' | 'reject'; note: string; staffUserId: string; actor: Actor; workerPool?: pg.Pool },
+): Promise<void> {
   if (args.note.trim().length < 10) throw new WithdrawalError('A review note of at least 10 characters is required', 'note_required');
   const w = await one<WRow>(db, `select ${W_COLS} from public.withdrawal_requests where id = $1 for update`, [args.withdrawalId]);
   if (w.status !== 'reserved') throw new WithdrawalError(`Withdrawal is ${w.status}`, 'invalid_state');
@@ -579,7 +688,7 @@ export async function reviewWithdrawal(db: Db, args: { withdrawalId: string; dec
   if (args.decision === 'approve') {
     await db.query('update public.withdrawal_requests set reviewed_by = $2, reviewed_at = now() where id = $1', [w.id, args.staffUserId]);
   } else {
-    await release(db, w, `rejected in review: ${args.note}`, `${args.actor.type}:${args.actor.id}`);
+    await release(db, w, `rejected in review: ${args.note}`, `${args.actor.type}:${args.actor.id}`, args.workerPool);
     await db.query("update public.withdrawal_requests set status = 'rejected', status_reason = $2, reviewed_by = $3, reviewed_at = now() where id = $1", [
       w.id,
       args.note,

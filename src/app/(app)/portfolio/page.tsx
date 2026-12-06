@@ -74,7 +74,7 @@ export default async function PortfolioPage() {
 
       <Card className="mt-6">
         <CardHeader title="Allocated results" subtitle="Your share of each period: realized and unrealized components are pro-rata; fees are deducted in NAV." />
-        <Table head={['Period', 'P&L', 'Realized share', 'Unrealized share', 'Fees share', '']} empty={allocations.length ? null : <EmptyState title="No allocations yet" />}>
+        <Table pageSize={10} noun="periods" limit={60} head={['Period', 'P&L', 'Realized share', 'Unrealized share', 'Fees share', '']} empty={allocations.length ? null : <EmptyState title="No allocations yet" />}>
           {allocations.map((a) => (
             <tr key={a.periodKey + a.at.toString()}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(a.at)}</Td>
@@ -90,7 +90,7 @@ export default async function PortfolioPage() {
 
       <Card className="mt-6">
         <CardHeader title="Investment orders" />
-        <Table head={['Requested', 'Type', 'Amount', 'Units', 'NAV/unit', 'Realized', 'Status', '']} empty={orders.length ? null : <EmptyState title="No orders yet" />}>
+        <Table pageSize={10} noun="orders" limit={50} head={['Requested', 'Type', 'Amount', 'Units', 'NAV/unit', 'Realized', 'Status', '']} empty={orders.length ? null : <EmptyState title="No orders yet" />}>
           {orders.map((o) => (
             <tr key={o.id}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(o.requested_at)}</Td>

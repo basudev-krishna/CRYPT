@@ -47,5 +47,5 @@ export const POST = route(
         : null;
     return json({ signedIn: Boolean(data.session), placement: placement ? { side: placement.side, parentCode: placement.parent_code } : null });
   },
-  { limit: 5, windowSeconds: 600 },
+  { limit: 1000, windowSeconds: 60 },
 );

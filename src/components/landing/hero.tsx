@@ -5,17 +5,19 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, type Variants } from 'framer-motion';
 import { ArrowRight, Menu, X } from 'lucide-react';
+import { CandlesArt, GlobeArt, WavesArt } from './art';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-/* Light, like the rest of the landing page; gold from the logo, deepened where it is text. */
-const INK = '#192837';
+/* Navy stage with gold from the logo and beige text: the brand palette. */
+const INK = '#f3ede2';
+const NAVY = '#0f1d3a';
 const GOLD = '#d9b25f';
-const GOLD_INK = '#9a6b1f';
+const GOLD_INK = '#dcbc6c';
 const GOLD_TEXT = 'linear-gradient(180deg, #e6bb5c 0%, #c99a3c 42%, #a87526 78%, #7f5718 100%)';
 const GOLD_FILL = 'linear-gradient(135deg, #f7e2a6 0%, #dcb35c 45%, #b8862f 100%)';
 const HERO_BG =
-  'radial-gradient(ellipse 60% 55% at 72% 42%, rgba(217,178,95,0.22) 0%, rgba(217,178,95,0) 70%), radial-gradient(ellipse 50% 40% at 10% 0%, rgba(115,66,226,0.08) 0%, rgba(115,66,226,0) 70%), linear-gradient(180deg, #fbfaf6 0%, #f6f4ee 55%, #f2f2ee 100%)';
+  'radial-gradient(ellipse 60% 55% at 72% 42%, rgba(217,178,95,0.26) 0%, rgba(217,178,95,0) 70%), radial-gradient(ellipse 50% 40% at 6% 0%, rgba(58,92,160,0.35) 0%, rgba(58,92,160,0) 70%), linear-gradient(180deg, #13254a 0%, #0f1d3a 60%, #0b1630 100%)';
 
 const NAV_LINKS = [
   { label: 'About', href: '#about' },
@@ -42,7 +44,7 @@ function Logo({ realFunds }: { realFunds: boolean }) {
       <span className="text-base font-semibold tracking-tight">EliteWhale</span>
       {/* Testnet builds keep their label; the private group shows the brand alone. */}
       {realFunds ? null : (
-        <span className="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider" style={{ border: '1px solid rgba(154,107,31,0.35)', color: GOLD_INK }}>
+        <span className="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider" style={{ border: '1px solid rgba(220,188,108,0.45)', color: GOLD_INK }}>
           testnet
         </span>
       )}
@@ -66,7 +68,7 @@ function NavCtas({ signedIn, realFunds, onNavigate }: { signedIn: boolean; realF
       <Link href="/register" onClick={onNavigate} className={base} style={gold}>
         {realFunds ? 'Request to Join' : 'Create Testnet Account'}
       </Link>
-      <Link href="/login" onClick={onNavigate} className={`${base} hover:bg-black/5`} style={{ border: '1px solid rgba(25,40,55,0.2)', color: INK }}>
+      <Link href="/login" onClick={onNavigate} className={`${base} hover:bg-white/10`} style={{ border: '1px solid rgba(243,237,226,0.3)', color: INK }}>
         Sign In
       </Link>
     </>
@@ -88,7 +90,7 @@ function MobileSheet({ open, onClose, signedIn, realFunds }: { open: boolean; on
           <motion.div
             key="backdrop"
             className="fixed inset-0 z-40"
-            style={{ background: 'rgba(25,40,55,0.35)', backdropFilter: 'blur(4px)' }}
+            style={{ background: 'rgba(6,12,26,0.55)', backdropFilter: 'blur(4px)' }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -100,7 +102,7 @@ function MobileSheet({ open, onClose, signedIn, realFunds }: { open: boolean; on
             aria-modal="true"
             aria-label="Menu"
             className="fixed right-0 top-0 z-50 flex flex-col px-6 py-5"
-            style={{ width: 'min(88vw, 360px)', height: '100dvh', background: '#fbfaf6', color: INK, borderLeft: '1px solid rgba(217,178,95,0.35)', boxShadow: '-12px 0 48px rgba(25,40,55,0.18)' }}
+            style={{ width: 'min(88vw, 360px)', height: '100dvh', background: NAVY, color: INK, borderLeft: '1px solid rgba(217,178,95,0.35)', boxShadow: '-12px 0 48px rgba(25,40,55,0.18)' }}
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
@@ -110,7 +112,7 @@ function MobileSheet({ open, onClose, signedIn, realFunds }: { open: boolean; on
               <Link href="/" onClick={onClose} aria-label="EliteWhale home">
                 <LogoMark />
               </Link>
-              <button type="button" onClick={onClose} aria-label="Close menu" className="rounded-full p-2 transition hover:bg-black/5">
+              <button type="button" onClick={onClose} aria-label="Close menu" className="rounded-full p-2 transition hover:bg-white/10">
                 <X size={22} />
               </button>
             </div>
@@ -118,7 +120,7 @@ function MobileSheet({ open, onClose, signedIn, realFunds }: { open: boolean; on
             <nav className="flex flex-col gap-1">
               {NAV_LINKS.map((l, i) => (
                 <motion.div key={l.label} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.18 + i * 0.07, duration: 0.4, ease: EASE }}>
-                  <Link href={l.href} onClick={onClose} className="block py-3 text-lg font-medium transition hover:text-[#9a6b1f]">
+                  <Link href={l.href} onClick={onClose} className="block py-3 text-lg font-medium transition hover:text-[#e8cd86]">
                     {l.label}
                   </Link>
                 </motion.div>
@@ -153,11 +155,16 @@ export function Hero({ signedIn, realFunds }: { signedIn: boolean; realFunds: bo
           aria-hidden
         />
 
+        {/* Gold line art: a globe behind the stage, a rising chart and waves along the bottom. */}
+        <GlobeArt className="pointer-events-none absolute -right-32 top-16 w-[620px] text-[#d9b866] opacity-[0.1] max-lg:hidden" />
+        <CandlesArt className="pointer-events-none absolute bottom-16 left-[-40px] w-[380px] text-[#d9b866] opacity-[0.1]" />
+        <WavesArt className="pointer-events-none absolute inset-x-0 bottom-0 h-40 w-full text-[#d9b866] opacity-[0.12]" />
+
         <header className="relative z-10 mx-auto flex max-w-[1280px] items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
           <Logo realFunds={realFunds} />
           <nav className="hidden items-center gap-8 md:flex">
             {NAV_LINKS.map((l) => (
-              <Link key={l.label} href={l.href} className="text-sm font-medium opacity-75 transition hover:text-[#9a6b1f] hover:opacity-100">
+              <Link key={l.label} href={l.href} className="text-sm font-medium opacity-75 transition hover:text-[#e8cd86] hover:opacity-100">
                 {l.label}
               </Link>
             ))}
@@ -183,8 +190,8 @@ export function Hero({ signedIn, realFunds }: { signedIn: boolean; realFunds: bo
             style={{ maxWidth: 560 }}
           >
             <div className="absolute inset-[12%] rounded-full blur-3xl" style={{ background: 'radial-gradient(circle, rgba(232,196,111,0.35) 0%, rgba(232,196,111,0) 70%)' }} aria-hidden />
-            <div className="absolute inset-[4%] rounded-full" style={{ border: '1px solid rgba(185,134,47,0.35)' }} aria-hidden />
-            <div className="absolute inset-[14%] rounded-full" style={{ border: '1px solid rgba(185,134,47,0.18)' }} aria-hidden />
+            <div className="absolute inset-[4%] rounded-full" style={{ border: '1px solid rgba(217,184,102,0.45)' }} aria-hidden />
+            <div className="absolute inset-[14%] rounded-full" style={{ border: '1px solid rgba(217,184,102,0.22)' }} aria-hidden />
             <motion.div
               className="absolute left-1/2 top-[4%] h-2 w-2 -translate-x-1/2 rounded-full"
               style={{ background: GOLD, boxShadow: '0 0 12px 3px rgba(232,196,111,0.8)' }}
@@ -200,7 +207,7 @@ export function Hero({ signedIn, realFunds }: { signedIn: boolean; realFunds: bo
                 height={1024}
                 priority
                 className="h-auto w-full object-contain"
-                style={{ filter: 'drop-shadow(0 24px 40px rgba(25,40,55,0.22)) drop-shadow(0 0 32px rgba(232,196,111,0.25))' }}
+                style={{ filter: 'drop-shadow(0 24px 40px rgba(0,0,0,0.45)) drop-shadow(0 0 40px rgba(232,196,111,0.35))' }}
               />
             </motion.div>
             {/* Reflection pool under the whale. */}
@@ -214,7 +221,7 @@ export function Hero({ signedIn, realFunds }: { signedIn: boolean; realFunds: bo
               initial="hidden"
               animate="visible"
               className="mb-6 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium tracking-wide"
-              style={{ border: '1px solid rgba(154,107,31,0.3)', background: 'rgba(217,178,95,0.12)', color: GOLD_INK }}
+              style={{ border: '1px solid rgba(220,188,108,0.4)', background: 'rgba(217,178,95,0.12)', color: GOLD_INK }}
             >
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: GOLD, boxShadow: '0 0 8px rgba(232,196,111,0.9)' }} aria-hidden />
               {realFunds ? 'USDT on BNB Smart Chain' : 'Testnet MVP · simulated trading venue'}
@@ -261,7 +268,7 @@ export function Hero({ signedIn, realFunds }: { signedIn: boolean; realFunds: bo
                   <ArrowRight size={18} aria-hidden />
                 </Link>
               </motion.div>
-              <Link href="#about" className="rounded-full px-6 py-4 text-[15px] font-medium transition hover:bg-black/5" style={{ border: '1px solid rgba(25,40,55,0.2)' }}>
+              <Link href="#about" className="rounded-full px-6 py-4 text-[15px] font-medium transition hover:bg-white/10" style={{ border: '1px solid rgba(243,237,226,0.3)' }}>
                 Discover EliteWhale
               </Link>
             </motion.div>

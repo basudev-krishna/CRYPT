@@ -70,7 +70,7 @@ export default async function AdminDepositsPage({ searchParams }: { searchParams
           <OperatorWithdrawalForm networks={networks.map((n) => ({ id: n.id, name: n.name }))} />
           {operatorOut.length ? (
             <div className="mt-4">
-              <Table head={['Recorded', 'Amount', 'To', 'Tx', 'Status', 'Reason']}>
+              <Table pageSize={10} noun="transfers" head={['Recorded', 'Amount', 'To', 'Tx', 'Status', 'Reason']}>
                 {operatorOut.map((o) => (
                   <tr key={o.id}>
                     <Td className="text-fg-muted">{dateTime(o.created_at)}</Td>
@@ -98,7 +98,7 @@ export default async function AdminDepositsPage({ searchParams }: { searchParams
         {FILTERS.map((f) => <Link key={f} href={`/admin/deposits?status=${f}`} className={`rounded-full border px-3 py-1 hover:border-accent ${status === f ? 'border-accent text-fg' : 'border-line text-fg-muted'}`}>{f.replace(/_/g, ' ')}</Link>)}
       </div>
       <Card>
-        <Table head={['Detected', 'User', 'Amount', 'Conf.', 'Status', 'Tx / from', 'Risk', 'Review']} empty={rows.length ? null : <EmptyState title="No deposits" />}>
+        <Table pageSize={25} noun="deposits" head={['Detected', 'User', 'Amount', 'Conf.', 'Status', 'Tx / from', 'Risk', 'Review']} empty={rows.length ? null : <EmptyState title="No deposits" />}>
           {rows.map((d) => (
             <tr key={d.id}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(d.detected_at)}</Td>
@@ -134,7 +134,7 @@ export default async function AdminDepositsPage({ searchParams }: { searchParams
           title={`Balance added by admin (${additions.length})`}
           subtitle="Balances, rewards and corrections entered by hand, newest first. Held with you: in the member's record, not withdrawable. Withdrawable: paid from your operator float or reward fund."
         />
-        <Table head={['When', 'Member', 'Type', 'Amount', 'Reason', 'Status', 'By']} empty={additions.length ? null : <EmptyState title="Nothing added by hand yet" />}>
+        <Table pageSize={25} noun="entries" head={['When', 'Member', 'Type', 'Amount', 'Reason', 'Status', 'By']} empty={additions.length ? null : <EmptyState title="Nothing added by hand yet" />}>
           {additions.map((a) => (
             <tr key={`${a.source}:${a.id}`}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(a.created_at)}</Td>

@@ -26,7 +26,7 @@ export default async function AdminMembersPage() {
       </Card>
       <Card className="mt-6">
         <CardHeader title={`Invitations (${invitations.length})`} />
-        <Table head={['Issued', 'Email', 'Sponsor', 'Status', 'Expires', 'Member', 'Reason', 'Issued by', canInvite ? 'Revoke' : '']} empty={invitations.length ? null : <EmptyState title="No invitations yet" />}>
+        <Table pageSize={25} noun="invitations" head={['Issued', 'Email', 'Sponsor', 'Status', 'Expires', 'Member', 'Reason', 'Issued by', canInvite ? 'Revoke' : '']} empty={invitations.length ? null : <EmptyState title="No invitations yet" />}>
           {invitations.map((i) => (
             <tr key={i.id}>
               <Td className="whitespace-nowrap text-fg-muted">{dateTime(i.created_at)}</Td>

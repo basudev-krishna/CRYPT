@@ -22,7 +22,7 @@ export default async function AdminTreasuryPage() {
         actions={<><ActionButton url="/api/admin/jobs" body={{ job: 'reconciliation' }}>Run reconciliation</ActionButton><ButtonLink variant="secondary" href="/api/admin/reconciliation/export">Export CSV</ButtonLink></>} />
       <Card>
         <CardHeader title="Latest snapshot" />
-        <Table head={['Network', 'On-chain', 'Ledger treasury', 'Virtual venue net', 'In-flight out', 'Pool assets', 'Customer liabilities', 'Discrepancy']} empty={snaps.length ? null : <EmptyState title="No reconciliation run yet" />}>
+        <Table pageSize={10} noun="snapshots" head={['Network', 'On-chain', 'Ledger treasury', 'Virtual venue net', 'In-flight out', 'Pool assets', 'Customer liabilities', 'Discrepancy']} empty={snaps.length ? null : <EmptyState title="No reconciliation run yet" />}>
           {snaps.map((s) => (
             <tr key={s.network}>
               <Td>{s.network} · {s.symbol}</Td>
@@ -40,7 +40,7 @@ export default async function AdminTreasuryPage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title="Reconciliation runs" />
-          <Table head={['Started', 'Status', 'Trigger', 'Auto-paused', 'Checks']}>
+          <Table pageSize={10} noun="runs" head={['Started', 'Status', 'Trigger', 'Auto-paused', 'Checks']}>
             {runs.map((r) => (
               <tr key={r.id}>
                 <Td className="whitespace-nowrap text-fg-muted">{dateTime(r.started_at)}</Td>
@@ -67,7 +67,7 @@ export default async function AdminTreasuryPage() {
             ))}
           </Table>
           <CardHeader title="Treasury movements" />
-          <Table head={['When', 'Kind', 'Amount', 'Status', 'Tx']}>
+          <Table pageSize={10} noun="transfers" head={['When', 'Kind', 'Amount', 'Status', 'Tx']}>
             {(t.transfers as { id: string; kind: string; amount_base: string; status: string; is_virtual: boolean; tx_hash: string | null; created_at: Date }[]).map((x) => (
               <tr key={x.id}><Td className="text-xs text-fg-muted">{dateTime(x.created_at)}</Td><Td>{x.kind}{x.is_virtual ? <span className="ml-1 text-xs text-sim">virtual</span> : null}</Td>
                 <Td><Money value={x.amount_base} decimals={6} /></Td><Td>{x.status}</Td><Td><Mono>{shortHash(x.tx_hash, 4)}</Mono></Td></tr>

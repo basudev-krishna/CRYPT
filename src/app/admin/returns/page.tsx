@@ -151,7 +151,7 @@ export default async function AdminReturnsPage() {
           title={`Offline members (${offline.length})`}
           subtitle="Members who handed their principal to the team offline. Their returns accrue here like everyone's and are shown in their balance; the team pays them offline and records it below. Offline plans are never paid from the on-chain reserve, and nothing here becomes withdrawable on the platform."
         />
-        <Table head={['Member', 'Principal', 'Accrued', 'Due', 'Paid offline', 'Paid through', canOffline ? 'Record offline payment' : '']} empty={offline.length ? null : <EmptyState title="No offline members" />}>
+        <Table pageSize={25} noun="members" head={['Member', 'Principal', 'Accrued', 'Due', 'Paid offline', 'Paid through', canOffline ? 'Record offline payment' : '']} empty={offline.length ? null : <EmptyState title="No offline members" />}>
           {offline.map((o) => (
             <tr key={`${o.user_id}:${o.token_id}`}>
               <Td>
@@ -176,7 +176,7 @@ export default async function AdminReturnsPage() {
         {offlinePayments.length ? (
           <div className="mt-6 border-t border-line pt-6">
             <h3 className="mb-3 text-sm font-medium">Offline payments recorded</h3>
-            <Table head={['Recorded', 'Member', 'Through', 'Amount', 'Days', 'Note', 'Status']}>
+            <Table pageSize={25} noun="payments" limit={200} head={['Recorded', 'Member', 'Through', 'Amount', 'Days', 'Note', 'Status']}>
               {offlinePayments.map((p) => (
                 <tr key={p.id}>
                   <Td className="text-fg-muted">{dateTime(p.created_at)}</Td>
@@ -198,7 +198,7 @@ export default async function AdminReturnsPage() {
           title={`Funding wallets (${fundingWallets.filter((w) => w.status === 'active').length})`}
           subtitle="Your team's wallets that send USDT to the group wallet to fund daily returns. Every transfer from an active one is recorded as company funding automatically, and the day's returns are then credited to members' available balances. A member's wallet can never be registered here."
         />
-        <Table head={['Added', 'Label', 'Network', 'Address', 'Received', 'Status', '']} empty={fundingWallets.length ? null : <EmptyState title="No funding wallets">Register your team’s sending wallet so daily funding is recorded automatically.</EmptyState>}>
+        <Table pageSize={10} noun="wallets" head={['Added', 'Label', 'Network', 'Address', 'Received', 'Status', '']} empty={fundingWallets.length ? null : <EmptyState title="No funding wallets">Register your team’s sending wallet so daily funding is recorded automatically.</EmptyState>}>
           {fundingWallets.map((w) => (
             <tr key={w.id}>
               <Td className="text-fg-muted">{dateTime(w.created_at)}</Td>
@@ -229,7 +229,7 @@ export default async function AdminReturnsPage() {
             </>
           }
         />
-        <Table head={['Recorded', 'Business line', 'Period', 'Evidence', 'From', 'Tx', 'Amount', 'Status']} empty={revenue.length ? null : <EmptyState title="No revenue recorded" />}>
+        <Table pageSize={25} noun="entries" limit={100} head={['Recorded', 'Business line', 'Period', 'Evidence', 'From', 'Tx', 'Amount', 'Status']} empty={revenue.length ? null : <EmptyState title="No revenue recorded" />}>
           {revenue.map((r) => (
             <tr key={r.allocation_id}>
               <Td className="text-fg-muted">{dateTime(r.created_at)}</Td>
@@ -247,7 +247,7 @@ export default async function AdminReturnsPage() {
 
       <Card className="mt-6">
         <CardHeader title={`Subscriptions (${subscriptions.length})`} />
-        <Table head={['Member', 'Plan', 'Principal', 'Opened', 'Accrued', 'Paid', 'Status', '']} empty={subscriptions.length ? null : <EmptyState title="No subscriptions" />}>
+        <Table pageSize={25} noun="subscriptions" head={['Member', 'Plan', 'Principal', 'Opened', 'Accrued', 'Paid', 'Status', '']} empty={subscriptions.length ? null : <EmptyState title="No subscriptions" />}>
           {subscriptions.map((s) => (
             <tr key={s.id}>
               <Td>

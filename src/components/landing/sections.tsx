@@ -41,7 +41,32 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import type { ComponentType, ReactNode } from 'react';
 import { LogoMark } from './hero';
+import {
+  BarsArt,
+  BlocksArt,
+  BotArt,
+  CandlesArt,
+  CapArt,
+  CardArt,
+  CodeArt,
+  CoinsArt,
+  GameArt,
+  GlobeArt,
+  GoldBarsArt,
+  InfinityArt,
+  LinkArt,
+  MailArt,
+  MirrorArt,
+  NetworkArt,
+  PeakArt,
+  SkylineArt,
+  TargetArt,
+  VoteArt,
+  WalletArt,
+  WavesArt,
+} from './art';
 import { ELITEWHALE_ABOUT, ELITEWHALE_MISSION, ELITEWHALE_VISION, SOCIAL_LINKS, SUPPORT_EMAIL } from '@/components/support-contact';
 
 /*
@@ -54,26 +79,117 @@ const container = 'mx-auto max-w-[1280px] px-5 sm:px-8';
 const card = 'rounded-3xl bg-white/70 ring-1 ring-black/5';
 const headingStyle = { fontFamily: 'var(--font-heading)', lineHeight: 1.1, letterSpacing: '-0.01em' } as const;
 
-function SectionHeader({ eyebrow, title, intro }: { eyebrow: string; title: string; intro?: string }) {
+/* Brand palette: navy, gold and beige (the EliteWhale presentation). */
+const NAVY = '#0f1d3a';
+const NAVY_FILL = 'linear-gradient(150deg, #13254a 0%, #0f1d3a 55%, #0b1630 100%)';
+const GOLD_TEXT = 'linear-gradient(180deg, #ecd08a 0%, #c9a14a 55%, #94701f 100%)';
+const GOLD_FILL = 'linear-gradient(135deg, #f3dc9c 0%, #d4ad57 45%, #a77d2a 100%)';
+const BEIGE = '#f3ede2';
+const BEIGE_CARD = 'linear-gradient(160deg, #fffcf6 0%, #f8f0e1 100%)';
+
+type Tone = 'navy' | 'beige';
+
+/** Gold eyebrow with rules on either side, a heading with a gold last word, and an intro. */
+function SectionHeader({ eyebrow, title, gold, intro, tone = 'beige', center = false }: { eyebrow: string; title: string; gold?: string; intro?: string; tone?: Tone; center?: boolean }) {
   return (
-    <header className="max-w-2xl">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--color-accent)' }}>
+    <header className={center ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}>
+      <p className={`flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.28em] ${center ? 'justify-center' : ''}`} style={{ color: tone === 'navy' ? '#d9b866' : '#94701f' }}>
+        <span className="h-px w-8" style={{ background: 'currentColor', opacity: 0.6 }} aria-hidden />
         {eyebrow}
+        {center ? <span className="h-px w-8" style={{ background: 'currentColor', opacity: 0.6 }} aria-hidden /> : null}
       </p>
-      <h2 className="mt-3" style={{ ...headingStyle, fontSize: 'clamp(1.5rem, 3.5vw, 2.4rem)' }}>
+      <h2 className="mt-4" style={{ ...headingStyle, fontSize: 'clamp(1.7rem, 3.8vw, 2.8rem)', color: tone === 'navy' ? BEIGE : NAVY }}>
         {title}
+        {gold ? (
+          <>
+            {' '}
+            <span style={{ backgroundImage: GOLD_TEXT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>{gold}</span>
+          </>
+        ) : null}
       </h2>
-      {intro ? <p className="mt-4 text-[15px] leading-relaxed opacity-75 sm:text-base">{intro}</p> : null}
+      {intro ? <p className={`mt-4 text-[15px] leading-relaxed sm:text-base ${tone === 'navy' ? 'text-[#e9e1d0]/75' : 'opacity-75'}`}>{intro}</p> : null}
     </header>
   );
 }
 
-function IconBadge({ icon: Icon }: { icon: LucideIcon }) {
+/** Round icon medallion: gold ring around a navy disc with a gold icon, like the presentation's badges. */
+function Medallion({ icon: Icon, size = 48 }: { icon: ComponentType<{ size?: number }>; size?: number }) {
   return (
-    <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl" style={{ background: 'rgba(115,66,226,0.1)', color: 'var(--color-accent)' }}>
-      <Icon size={20} aria-hidden />
+    <span className="inline-grid shrink-0 place-items-center rounded-full p-[1.5px] shadow-[0_8px_20px_-8px_rgba(201,161,74,0.7)]" style={{ width: size, height: size, background: GOLD_FILL }}>
+      <span aria-hidden className="grid h-full w-full place-items-center rounded-full" style={{ background: NAVY_FILL, color: '#e8cd86' }}>
+        <Icon size={Math.round(size * 0.44)} />
+      </span>
     </span>
   );
+}
+
+/**
+ * A feature card with a line illustration in its lower corner. Navy cards carry gold art, beige
+ * cards gold-ink art; alternate them for the presentation's rhythm.
+ */
+function ArtCard({ tone, icon, art: Art, index, title, children, className = '' }: { tone: Tone; icon: LucideIcon; art: ComponentType<{ className?: string }>; index?: string; title: ReactNode; children: ReactNode; className?: string }) {
+  const navy = tone === 'navy';
+  return (
+    <article
+      className={`group relative isolate flex flex-col overflow-hidden rounded-3xl p-6 transition duration-300 hover:-translate-y-1 sm:p-7 ${className}`}
+      style={{
+        background: navy ? NAVY_FILL : BEIGE_CARD,
+        color: navy ? BEIGE : NAVY,
+        boxShadow: navy ? '0 24px 48px -28px rgba(11,22,48,0.9), inset 0 0 0 1px rgba(217,184,102,0.28)' : '0 20px 44px -30px rgba(11,22,48,0.45), inset 0 0 0 1px rgba(201,161,74,0.35)',
+      }}
+    >
+      <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 -z-10 h-36 w-36 rounded-full blur-2xl" style={{ background: navy ? 'rgba(201,161,74,0.12)' : 'rgba(201,161,74,0.16)' }} />
+      <Art className={`pointer-events-none absolute -bottom-4 -right-4 -z-10 w-[54%] max-w-[190px] origin-bottom-right transition duration-500 group-hover:scale-110 group-hover:opacity-60 ${navy ? 'text-[#d9b866] opacity-40' : 'text-[#a77d2a] opacity-30'}`} />
+      <div className="flex items-center justify-between">
+        <Medallion icon={icon} />
+        {index ? (
+          <span className="text-sm font-semibold tabular-nums" style={{ color: navy ? '#d9b866' : '#a77d2a' }}>
+            {index}
+          </span>
+        ) : null}
+      </div>
+      <h3 className="mt-5 text-lg font-semibold leading-snug">{title}</h3>
+      <div className={`mt-2 max-w-[92%] text-[14.5px] leading-relaxed ${navy ? 'text-[#e9e1d0]/80' : 'opacity-75'}`}>{children}</div>
+      <span aria-hidden className="mt-auto block h-px w-10 pt-10" style={{ borderBottom: `1px solid ${navy ? 'rgba(217,184,102,0.55)' : 'rgba(167,125,42,0.5)'}` }} />
+    </article>
+  );
+}
+
+/** A section on navy with a glowing globe and a fine gold grid behind its content. */
+function NavySection({ id, children, label }: { id?: string; children: ReactNode; label?: string }) {
+  return (
+    <section id={id} aria-label={label} className="relative isolate scroll-mt-8 overflow-hidden py-20 sm:py-28" style={{ background: NAVY_FILL, color: BEIGE }}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 opacity-[0.08]"
+        style={{
+          backgroundImage: 'linear-gradient(rgba(217,184,102,1) 1px, transparent 1px), linear-gradient(90deg, rgba(217,184,102,1) 1px, transparent 1px)',
+          backgroundSize: '56px 56px',
+          maskImage: 'radial-gradient(ellipse 80% 70% at 70% 30%, #000 20%, transparent 75%)',
+          WebkitMaskImage: 'radial-gradient(ellipse 80% 70% at 70% 30%, #000 20%, transparent 75%)',
+        }}
+      />
+      <div aria-hidden className="pointer-events-none absolute -right-40 -top-40 -z-10 h-[520px] w-[520px] rounded-full blur-3xl" style={{ background: 'radial-gradient(circle, rgba(201,161,74,0.28), transparent 65%)' }} />
+      <GlobeArt className="pointer-events-none absolute -right-24 top-10 -z-10 w-[420px] text-[#d9b866] opacity-[0.14] sm:w-[560px]" />
+      <WavesArt className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 w-full text-[#d9b866] opacity-[0.12]" />
+      {children}
+    </section>
+  );
+}
+
+/** A beige section with soft gold waves along its top edge. */
+function BeigeSection({ id, children, className = '' }: { id?: string; children: ReactNode; className?: string }) {
+  return (
+    <section id={id} className={`relative isolate scroll-mt-8 overflow-hidden py-20 sm:py-28 ${className}`} style={{ background: BEIGE, color: NAVY }}>
+      <WavesArt className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-44 w-full text-[#c9a14a] opacity-[0.18]" />
+      <div aria-hidden className="pointer-events-none absolute -left-40 bottom-0 -z-10 h-96 w-96 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle, rgba(201,161,74,0.16), transparent 65%)' }} />
+      {children}
+    </section>
+  );
+}
+
+function IconBadge({ icon }: { icon: LucideIcon }) {
+  return <Medallion icon={icon} size={42} />;
 }
 
 /* ------------------------------------------------------------- showcase */
@@ -83,7 +199,7 @@ const SHOWCASE_VIDEO = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJO
 /** The brand film, framed on its own below the hero. */
 export function VideoShowcase() {
   return (
-    <section aria-label="EliteWhale film" className="pb-4 pt-16 sm:pt-20" style={{ background: 'var(--color-login-bg)' }}>
+    <section aria-label="EliteWhale film" className="pb-10 pt-16 sm:pt-20" style={{ background: 'var(--color-login-bg)' }}>
       <div className={container}>
         <div className="relative overflow-hidden rounded-[32px] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)]" style={{ border: '1px solid rgba(217,178,95,0.35)' }}>
           {/* Gradient shows while the video loads, and stays if it fails. */}
@@ -114,157 +230,162 @@ const ABOUT_POINTS: { icon: LucideIcon; title: string }[] = [
 /** The group's own description and purpose (from the EliteWhale presentation). */
 export function AboutEliteWhale() {
   return (
-    <section id="about" aria-labelledby="about-title" className={`${container} scroll-mt-8 py-20 sm:py-28`}>
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:gap-16">
+    <BeigeSection id="about">
+      <div className={`${container} grid items-center gap-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:gap-16`}>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--color-accent)' }}>
-            About EliteWhale
-          </p>
-          <h2 id="about-title" className="mt-3" style={{ ...headingStyle, fontSize: 'clamp(1.5rem, 3.5vw, 2.4rem)' }}>
-            Built for real utility and the next generation of Web3 users.
-          </h2>
+          <SectionHeader eyebrow="About" title="Built for real utility and the next generation of" gold="Web3 users." />
           {ELITEWHALE_ABOUT.map((p) => (
             <p key={p} className="mt-4 text-[15px] leading-relaxed opacity-75 sm:text-base">
               {p}
             </p>
           ))}
-          <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <ul className="mt-9 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {ABOUT_POINTS.map((p) => (
-              <li key={p.title} className="flex flex-col items-center gap-2 text-center text-sm font-medium">
-                <IconBadge icon={p.icon} />
+              <li key={p.title} className="flex flex-col items-center gap-3 rounded-2xl px-2 py-4 text-center text-sm font-medium transition hover:bg-white/60">
+                <Medallion icon={p.icon} size={56} />
                 {p.title}
+                <span aria-hidden className="h-px w-6" style={{ background: '#c9a14a' }} />
               </li>
             ))}
           </ul>
         </div>
         <div className="grid gap-4">
-          <article className={`${card} p-7`}>
-            <IconBadge icon={Target} />
-            <h3 className="mt-4 text-lg font-semibold">Vision</h3>
-            <p className="mt-2 text-[15px] leading-relaxed opacity-75">{ELITEWHALE_VISION}</p>
-          </article>
-          <article className={`${card} p-7`}>
-            <IconBadge icon={Mountain} />
-            <h3 className="mt-4 text-lg font-semibold">Mission</h3>
-            <p className="mt-2 text-[15px] leading-relaxed opacity-75">{ELITEWHALE_MISSION}</p>
-          </article>
+          <ArtCard tone="navy" icon={Target} art={TargetArt} title="Vision">
+            {ELITEWHALE_VISION}
+          </ArtCard>
+          <ArtCard tone="beige" icon={Mountain} art={PeakArt} title="Mission">
+            {ELITEWHALE_MISSION}
+          </ArtCard>
         </div>
       </div>
-    </section>
+    </BeigeSection>
   );
 }
 
 /* ---------------------------------------------------------------- roadmap */
 
-const ROADMAP: { year: number; icon: LucideIcon; title: string; body: string }[] = [
-  { year: 2027, icon: Users, title: 'Foundation & global expansion', body: 'Build a strong global community and reach key markets with a solid ecosystem foundation.' },
-  { year: 2028, icon: Handshake, title: 'Global ecosystem growth', body: 'Expand internationally, establish strategic partnerships, and enhance liquidity and infrastructure.' },
-  { year: 2029, icon: Boxes, title: 'DeFi & technology expansion', body: 'Develop advanced DeFi products, dApps, smart-contract utilities and a broader ecosystem for Web3 users.' },
-  { year: 2030, icon: Globe, title: 'Global Web3 network', body: 'Expand into multiple global markets, strengthen the developer ecosystem, and create strategic blockchain partnerships.' },
-  { year: 2031, icon: TrendingUp, title: 'Mass adoption', body: 'Focus on mainstream Web3 adoption, ecosystem integrations, real-world utility and a larger global community.' },
-  { year: 2032, icon: InfinityIcon, title: 'Global Web3 ecosystem', body: 'Establish EliteWhale as a comprehensive ecosystem connecting users, technology, digital assets and blockchain applications worldwide.' },
+const ROADMAP: { year: number; icon: LucideIcon; art: ComponentType<{ className?: string }>; title: string; body: string }[] = [
+  { year: 2027, icon: Users, art: NetworkArt, title: 'Foundation & global expansion', body: 'Build a strong global community and reach key markets with a solid ecosystem foundation.' },
+  { year: 2028, icon: Handshake, art: LinkArt, title: 'Global ecosystem growth', body: 'Expand internationally, establish strategic partnerships, and enhance liquidity and infrastructure.' },
+  { year: 2029, icon: Boxes, art: BlocksArt, title: 'DeFi & technology expansion', body: 'Develop advanced DeFi products, dApps, smart-contract utilities and a broader ecosystem for Web3 users.' },
+  { year: 2030, icon: Globe, art: GlobeArt, title: 'Global Web3 network', body: 'Expand into multiple global markets, strengthen the developer ecosystem, and create strategic blockchain partnerships.' },
+  { year: 2031, icon: TrendingUp, art: BarsArt, title: 'Mass adoption', body: 'Focus on mainstream Web3 adoption, ecosystem integrations, real-world utility and a larger global community.' },
+  { year: 2032, icon: InfinityIcon, art: InfinityArt, title: 'Global Web3 ecosystem', body: 'Establish EliteWhale as a comprehensive ecosystem connecting users, technology, digital assets and blockchain applications worldwide.' },
 ];
 
 export function Roadmap() {
   return (
-    <section id="roadmap" className="scroll-mt-8 bg-white/40 py-20 sm:py-28">
+    <NavySection id="roadmap">
       <div className={container}>
-        <SectionHeader eyebrow="Future plan" title="Our roadmap towards a global Web3 ecosystem." intro="Build, expand, innovate, empower. These are plans and targets, not commitments, and timings may change." />
-        <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {ROADMAP.map((r) => (
-            <li key={r.year} className={`${card} p-7`}>
-              <div className="flex items-center justify-between">
-                <IconBadge icon={r.icon} />
-                <span className="text-2xl tabular-nums" style={{ ...headingStyle, color: 'var(--color-accent)' }}>
-                  {r.year}
-                </span>
-              </div>
-              <h3 className="mt-5 text-lg font-semibold">{r.title}</h3>
-              <p className="mt-2 text-[15px] leading-relaxed opacity-75">{r.body}</p>
+        <SectionHeader tone="navy" eyebrow="Future plan" title="Our roadmap towards a" gold="global Web3 ecosystem." intro="Build, expand, innovate, empower. These are plans and targets, not commitments, and timings may change." />
+        <ol className="relative mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {ROADMAP.map((r, i) => (
+            <li key={r.year} className="flex">
+              <ArtCard
+                tone={i % 2 === 0 ? 'navy' : 'beige'}
+                icon={r.icon}
+                art={r.art}
+                className="w-full"
+                title={
+                  <>
+                    <span className="mb-1 block text-3xl tabular-nums" style={{ ...headingStyle, backgroundImage: GOLD_TEXT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+                      {r.year}
+                    </span>
+                    {r.title}
+                  </>
+                }
+              >
+                {r.body}
+              </ArtCard>
             </li>
           ))}
         </ol>
+        {/* Timeline rail with a node per year, as in the presentation. */}
+        <div aria-hidden className="relative mt-10 hidden h-6 lg:block">
+          <div className="absolute inset-x-0 top-1/2 h-px" style={{ background: 'linear-gradient(90deg, rgba(217,184,102,0), rgba(217,184,102,0.8) 10%, rgba(217,184,102,0.8) 90%, rgba(217,184,102,0))' }} />
+          <div className="absolute inset-x-[8%] top-0 flex justify-between">
+            {ROADMAP.map((r) => (
+              <span key={r.year} className="grid h-6 w-6 place-items-center rounded-full" style={{ background: GOLD_FILL, boxShadow: '0 0 14px rgba(232,205,134,0.7)' }}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: NAVY }} />
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
-    </section>
+    </NavySection>
   );
 }
 
 /* ------------------------------------------------------ upcoming projects */
 
-const PROJECTS: { icon: LucideIcon; title: string; body: string }[] = [
-  { icon: CreditCard, title: 'Elite Crypto Card', body: 'Spend your crypto anywhere in the world with real utility.' },
-  { icon: Gamepad2, title: 'Gaming', body: 'Play, earn and own with blockchain-powered gaming experiences.' },
-  { icon: CandlestickChart, title: 'Elite Crypto Exchange', body: 'A fast, secure and next-generation crypto exchange.' },
-  { icon: Wallet, title: 'Elite Crypto Wallet', body: 'A secure, simple and powerful Web3 wallet for everyone.' },
-  { icon: CircleDollarSign, title: 'Elite Pay', body: 'Seamless crypto payments for global businesses and users.' },
-  { icon: GraduationCap, title: 'Elite Academy', body: 'Learn, trade and grow with expert-led Web3 education.' },
-  { icon: Vote, title: 'Elite DAO', body: 'A decentralized, community-driven ecosystem.' },
-  { icon: Bot, title: 'Elite AI Agent', body: 'AI-powered trading agents for smarter and faster decisions.' },
-  { icon: LineChart, title: 'Elite Forex Broker', body: 'Trade forex with advanced tools, low spreads and global access.' },
-  { icon: Copy, title: 'Elite Copy Trading', body: 'Follow top traders and copy strategies automatically.' },
+const PROJECTS: { icon: LucideIcon; art: ComponentType<{ className?: string }>; title: string; body: string }[] = [
+  { icon: CreditCard, art: CardArt, title: 'Elite Crypto Card', body: 'Spend your crypto anywhere in the world with real utility.' },
+  { icon: Gamepad2, art: GameArt, title: 'Gaming', body: 'Play, earn and own with blockchain-powered gaming experiences.' },
+  { icon: CandlestickChart, art: CandlesArt, title: 'Elite Crypto Exchange', body: 'A fast, secure and next-generation crypto exchange.' },
+  { icon: Wallet, art: WalletArt, title: 'Elite Crypto Wallet', body: 'A secure, simple and powerful Web3 wallet for everyone.' },
+  { icon: CircleDollarSign, art: CoinsArt, title: 'Elite Pay', body: 'Seamless crypto payments for global businesses and users.' },
+  { icon: GraduationCap, art: CapArt, title: 'Elite Academy', body: 'Learn, trade and grow with expert-led Web3 education.' },
+  { icon: Vote, art: VoteArt, title: 'Elite DAO', body: 'A decentralized, community-driven ecosystem.' },
+  { icon: Bot, art: BotArt, title: 'Elite AI Agent', body: 'AI-powered trading agents for smarter and faster decisions.' },
+  { icon: LineChart, art: BarsArt, title: 'Elite Forex Broker', body: 'Trade forex with advanced tools, low spreads and global access.' },
+  { icon: Copy, art: MirrorArt, title: 'Elite Copy Trading', body: 'Follow top traders and copy strategies automatically.' },
 ];
 
 export function UpcomingProjects() {
   return (
-    <section id="projects" className={`${container} scroll-mt-8 py-20 sm:py-28`}>
-      <SectionHeader eyebrow="Upcoming" title="Our upcoming projects." intro="Innovative products for a global Web3 economy. None of these is available yet." />
-      <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {PROJECTS.map((p, i) => (
-          <li key={p.title} className={`${card} p-6`}>
-            <div className="flex items-center justify-between">
-              <IconBadge icon={p.icon} />
-              <span className="text-xs font-semibold tabular-nums opacity-40">{String(i + 1).padStart(2, '0')}</span>
-            </div>
-            <h3 className="mt-4 font-semibold">{p.title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed opacity-75">{p.body}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <BeigeSection id="projects">
+      <div className={container}>
+        <SectionHeader eyebrow="Upcoming" title="Our upcoming" gold="projects." intro="Innovative products for a global Web3 economy. None of these is available yet." />
+        <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+          {PROJECTS.map((p, i) => (
+            // Checkerboard: alternate tones along each row and flip them between the two rows.
+            <li key={p.title} className="flex">
+              <ArtCard tone={(i + Math.floor(i / 5)) % 2 === 0 ? 'navy' : 'beige'} icon={p.icon} art={p.art} index={String(i + 1).padStart(2, '0')} title={p.title} className="w-full min-h-[250px]">
+                {p.body}
+              </ArtCard>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </BeigeSection>
   );
 }
 
 /* ---------------------------------------------------------- revenue model */
 
-const REVENUE: { icon: LucideIcon; title: string; body: string }[] = [
-  { icon: CandlestickChart, title: 'Forex', body: 'Trading spreads, commissions and premium services for global traders.' },
-  { icon: Coins, title: 'Crypto & Web3', body: 'Trading fees, staking rewards, token utilities and ecosystem products.' },
-  { icon: Building2, title: 'Real estate', body: 'Property investments, development projects and asset-management opportunities.' },
-  { icon: Gem, title: 'Physical gold import & export', body: 'Sourcing, importing and exporting physical gold through secure and trusted supply channels.' },
-  { icon: CreditCard, title: 'Payments', body: 'Transaction fees, cross-border payments and merchant solutions through our payment infrastructure.' },
-  { icon: Code2, title: 'Technology', body: 'Trading tools, AI systems and Web3 solutions with licensing and subscription revenue.' },
-  { icon: Handshake, title: 'Strategic partnerships', body: 'Collaborations with global brands, institutions and Web3 projects for mutual growth.' },
-  { icon: Share2, title: 'IB partner', body: 'Introducing brokers earn commissions through user referrals and trading volume across our platforms.' },
+const REVENUE: { icon: LucideIcon; art: ComponentType<{ className?: string }>; title: string; body: string }[] = [
+  { icon: CandlestickChart, art: CandlesArt, title: 'Forex', body: 'Trading spreads, commissions and premium services for global traders.' },
+  { icon: Coins, art: CoinsArt, title: 'Crypto & Web3', body: 'Trading fees, staking rewards, token utilities and ecosystem products.' },
+  { icon: Building2, art: SkylineArt, title: 'Real estate', body: 'Property investments, development projects and asset-management opportunities.' },
+  { icon: Gem, art: GoldBarsArt, title: 'Physical gold import & export', body: 'Sourcing, importing and exporting physical gold through secure and trusted supply channels.' },
+  { icon: CreditCard, art: CardArt, title: 'Payments', body: 'Transaction fees, cross-border payments and merchant solutions through our payment infrastructure.' },
+  { icon: Code2, art: CodeArt, title: 'Technology', body: 'Trading tools, AI systems and Web3 solutions with licensing and subscription revenue.' },
+  { icon: Handshake, art: LinkArt, title: 'Strategic partnerships', body: 'Collaborations with global brands, institutions and Web3 projects for mutual growth.' },
+  { icon: Share2, art: NetworkArt, title: 'IB partner', body: 'Introducing brokers earn commissions through user referrals and trading volume across our platforms.' },
 ];
 
 export function RevenueModel() {
   return (
-    <section id="revenue" className="scroll-mt-8 py-20 text-[#f2f2ee] sm:py-28" style={{ background: 'var(--color-text)' }}>
+    <NavySection id="revenue">
       <div className={container}>
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#b9a2f2]">Our business</p>
-          <h2 className="mt-3" style={{ ...headingStyle, fontSize: 'clamp(1.5rem, 3.5vw, 2.4rem)' }}>
-            Our revenue model.
-          </h2>
-          <p className="mt-4 text-[15px] leading-relaxed opacity-75 sm:text-base">
-            Diverse revenue streams for a stronger, more sustainable future. These are the business areas EliteWhale is building towards; your balance here still moves only
-            with the results actually recorded in the ledger.
-          </p>
-        </div>
-        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SectionHeader
+          tone="navy"
+          eyebrow="Our business"
+          title="Our revenue"
+          gold="models."
+          intro="Diverse revenue streams for a stronger, more sustainable future. These are the business areas EliteWhale is building towards; your balance here still moves only with the results actually recorded in the ledger."
+        />
+        <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {REVENUE.map((r, i) => (
-            <li key={r.title} className="rounded-3xl bg-white/[0.06] p-7 ring-1 ring-white/10">
-              <div className="flex items-center justify-between">
-                <r.icon size={22} className="text-[#b9a2f2]" aria-hidden />
-                <span className="text-xs font-semibold tabular-nums opacity-40">{String(i + 1).padStart(2, '0')}</span>
-              </div>
-              <h3 className="mt-4 text-lg font-semibold">{r.title}</h3>
-              <p className="mt-2 text-[15px] leading-relaxed opacity-75">{r.body}</p>
+            <li key={r.title} className="flex">
+              <ArtCard tone={(i + Math.floor(i / 4)) % 2 === 0 ? 'beige' : 'navy'} icon={r.icon} art={r.art} index={String(i + 1).padStart(2, '0')} title={r.title} className="w-full min-h-[260px]">
+                {r.body}
+              </ArtCard>
             </li>
           ))}
         </ul>
       </div>
-    </section>
+    </NavySection>
   );
 }
 
@@ -272,38 +393,40 @@ export function RevenueModel() {
 
 export function Support() {
   return (
-    <section id="support" className={`${container} scroll-mt-8 py-20 sm:py-28`}>
-      <div className={`${card} grid gap-10 p-8 sm:p-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]`}>
-        <div>
-          <SectionHeader eyebrow="Support" title="We are here to help." intro="Questions about your account, deposits or withdrawals? Email us, or reach the community on any of our channels." />
-          <a
-            href={`mailto:${SUPPORT_EMAIL}`}
-            className="mt-8 inline-flex max-w-full items-center gap-3 break-all rounded-full px-6 py-3.5 text-sm font-semibold text-white transition hover:brightness-105"
-            style={{ background: 'var(--color-accent)' }}
-          >
-            <Mail size={18} className="shrink-0" aria-hidden />
-            {SUPPORT_EMAIL}
-          </a>
+    <BeigeSection id="support">
+      <div className={container}>
+        <div className="relative isolate grid gap-10 overflow-hidden rounded-[32px] p-8 sm:p-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" style={{ background: NAVY_FILL, color: BEIGE, boxShadow: '0 30px 60px -30px rgba(11,22,48,0.8), inset 0 0 0 1px rgba(217,184,102,0.3)' }}>
+          <MailArt className="pointer-events-none absolute -bottom-8 -right-6 -z-10 w-64 text-[#d9b866] opacity-[0.16] max-sm:hidden" />
+          <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 -z-10 h-72 w-72 rounded-full blur-3xl" style={{ background: 'rgba(201,161,74,0.12)' }} />
+          <div>
+            <SectionHeader tone="navy" eyebrow="Support" title="We are here" gold="to help." intro="Questions about your account, deposits or withdrawals? Email us, or reach the community on any of our channels." />
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="mt-8 inline-flex max-w-full items-center gap-3 break-all rounded-full px-6 py-3.5 text-sm font-semibold transition hover:brightness-110"
+              style={{ background: GOLD_FILL, color: '#1b1407', boxShadow: '0 10px 30px -10px rgba(217,178,95,0.7)' }}
+            >
+              <Mail size={18} className="shrink-0" aria-hidden />
+              {SUPPORT_EMAIL}
+            </a>
+          </div>
+          <ul className="grid content-center gap-3 sm:grid-cols-2">
+            {SOCIAL_LINKS.map((s) => (
+              <li key={s.label}>
+                <a
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 rounded-2xl bg-white/[0.05] px-5 py-4 text-sm font-medium ring-1 ring-[#d9b866]/25 transition hover:bg-white/[0.1] hover:ring-[#d9b866]/60"
+                >
+                  <Medallion icon={s.icon} size={38} />
+                  {s.label}
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
-        <ul className="grid content-center gap-3 sm:grid-cols-2">
-          {SOCIAL_LINKS.map((s) => (
-            <li key={s.label}>
-              <a
-                href={s.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 rounded-2xl bg-black/[0.03] px-5 py-4 text-sm font-medium ring-1 ring-black/5 transition hover:bg-black/[0.06]"
-              >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: 'rgba(115,66,226,0.1)', color: 'var(--color-accent)' }}>
-                  <s.icon size={18} />
-                </span>
-                {s.label}
-              </a>
-            </li>
-          ))}
-        </ul>
       </div>
-    </section>
+    </BeigeSection>
   );
 }
 
@@ -529,7 +652,7 @@ export function WithdrawalControls() {
     <section id="controls" className="scroll-mt-8 py-20 text-[#f2f2ee] sm:py-28" style={{ background: 'var(--color-text)' }}>
       <div className={container}>
         <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#b9a2f2]">Withdrawals</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#d9b866]">Withdrawals</p>
           <h2 className="mt-3" style={{ ...headingStyle, fontSize: 'clamp(1.5rem, 3.5vw, 2.4rem)' }}>
             Two checkpoints. Unknown means hold, never approve.
           </h2>
@@ -542,7 +665,7 @@ export function WithdrawalControls() {
           <CheckList icon={ListChecks} title="At request" subtitle="Any failure rejects before funds are reserved" items={REQUEST_CHECKS} />
           <CheckList icon={FileClock} title="Before payout" subtitle="Approve, hold, send to manual review, or reject and release" items={PAYOUT_CHECKS} />
           <div className="rounded-3xl bg-white/[0.06] p-7 ring-1 ring-white/10">
-            <PauseCircle size={22} className="text-[#b9a2f2]" aria-hidden />
+            <PauseCircle size={22} className="text-[#d9b866]" aria-hidden />
             <h3 className="mt-4 text-lg font-semibold">Automatic pause</h3>
             <p className="mt-2 text-[15px] leading-relaxed opacity-75">
               If treasury reconciliation finds a discrepancy, or custody and chain disagree about a payout, withdrawals pause platform-wide. Resuming needs an admin other than the one who paused.
@@ -558,13 +681,13 @@ export function WithdrawalControls() {
 function CheckList({ icon: Icon, title, subtitle, items }: { icon: LucideIcon; title: string; subtitle: string; items: string[] }) {
   return (
     <div className="rounded-3xl bg-white/[0.06] p-7 ring-1 ring-white/10">
-      <Icon size={22} className="text-[#b9a2f2]" aria-hidden />
+      <Icon size={22} className="text-[#d9b866]" aria-hidden />
       <h3 className="mt-4 text-lg font-semibold">{title}</h3>
       <p className="mt-1 text-sm opacity-60">{subtitle}</p>
       <ul className="mt-5 space-y-2.5 text-[15px]">
         {items.map((it) => (
           <li key={it} className="flex gap-2.5">
-            <BadgeCheck size={16} className="mt-1 shrink-0 text-[#b9a2f2]" aria-hidden />
+            <BadgeCheck size={16} className="mt-1 shrink-0 text-[#d9b866]" aria-hidden />
             <span className="opacity-85">{it}</span>
           </li>
         ))}
@@ -623,7 +746,7 @@ function StatusPill({ status }: { status: string }) {
       ? { background: 'rgba(47,191,138,0.14)', color: '#17805a' }
       : status === 'Blocked in code'
         ? { background: 'rgba(240,106,106,0.14)', color: '#b23b3b' }
-        : { background: 'rgba(115,66,226,0.1)', color: 'var(--color-accent)' };
+        : { background: 'rgba(201,161,74,0.16)', color: 'var(--color-accent)' };
   return (
     <span className="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" style={tone}>
       {status}
@@ -678,7 +801,7 @@ export function NetworksAndStatus() {
           </div>
         </div>
 
-        <div className="mt-4 rounded-3xl p-7" style={{ background: 'rgba(115,66,226,0.08)' }}>
+        <div className="mt-4 rounded-3xl p-7" style={{ background: 'rgba(201,161,74,0.12)' }}>
           <h3 className="text-lg font-semibold">What this build is not</h3>
           <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[15px] opacity-75">
             <li>It does not accept, hold or pay out real funds. Mainnet networks are disabled in code.</li>
@@ -723,7 +846,7 @@ export function GroupStatus() {
               ))}
             </ul>
           </div>
-          <div className="rounded-3xl p-7" style={{ background: 'rgba(115,66,226,0.08)' }}>
+          <div className="rounded-3xl p-7" style={{ background: 'rgba(201,161,74,0.12)' }}>
             <h3 className="text-lg font-semibold">What this is not</h3>
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[15px] opacity-75">
               <li>It is not a public offering. Membership is private to the group.</li>
@@ -742,7 +865,7 @@ export function GroupStatus() {
 export function FinalCta({ signedIn, realFunds }: { signedIn: boolean; realFunds: boolean }) {
   return (
     <section className={`${container} pb-20 sm:pb-28`}>
-      <div className="relative overflow-hidden rounded-[32px] px-7 py-14 text-white sm:px-14 sm:py-20" style={{ background: 'linear-gradient(135deg, #7342e2 0%, #4b2aa8 100%)' }}>
+      <div className="relative overflow-hidden rounded-[32px] px-7 py-14 text-white sm:px-14 sm:py-20" style={{ background: NAVY_FILL }}>
         <div className="max-w-xl">
           <h2 style={{ ...headingStyle, fontSize: 'clamp(1.6rem, 4vw, 2.6rem)' }}>{realFunds ? 'Join the group.' : 'See the ledger for yourself.'}</h2>
           <p className="mt-4 text-[15px] leading-relaxed opacity-85 sm:text-base">
@@ -792,7 +915,9 @@ const FOOTER_COLUMNS: { title: string; links: { label: string; href: string }[] 
 
 export function Footer({ realFunds }: { realFunds: boolean }) {
   return (
-    <footer className="border-t border-black/10">
+    <footer className="relative isolate overflow-hidden" style={{ background: NAVY, color: BEIGE }}>
+      <div aria-hidden className="absolute inset-x-0 top-0 h-px" style={{ background: 'linear-gradient(90deg, rgba(217,184,102,0), rgba(217,184,102,0.7), rgba(217,184,102,0))' }} />
+      <WavesArt className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-32 w-full text-[#d9b866] opacity-[0.1]" />
       <div className={`${container} grid gap-10 py-14 md:grid-cols-[1.4fr_repeat(2,1fr)]`}>
         <div className="max-w-sm">
           <Link href="/" className="flex w-fit items-center gap-2.5" aria-label="EliteWhale home">
@@ -807,11 +932,11 @@ export function Footer({ realFunds }: { realFunds: boolean }) {
         </div>
         {FOOTER_COLUMNS.map((col) => (
           <nav key={col.title} aria-label={col.title}>
-            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] opacity-50">{col.title}</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-[0.22em] text-[#d9b866]">{col.title}</h3>
             <ul className="mt-4 space-y-2.5 text-sm">
               {col.links.map((l) => (
                 <li key={l.label}>
-                  <Link href={l.href} className="opacity-75 transition hover:opacity-100">
+                  <Link href={l.href} className="opacity-75 transition hover:text-[#e8cd86] hover:opacity-100">
                     {l.label}
                   </Link>
                 </li>
@@ -820,7 +945,7 @@ export function Footer({ realFunds }: { realFunds: boolean }) {
           </nav>
         ))}
       </div>
-      <div className="border-t border-black/10">
+      <div className="border-t border-[#d9b866]/20">
         <div className={`${container} space-y-2 py-6 text-xs leading-relaxed opacity-60`}>
           <p>© {new Date().getFullYear()} EliteWhale</p>
         </div>
