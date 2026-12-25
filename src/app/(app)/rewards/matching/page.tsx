@@ -6,7 +6,7 @@ import { getDashboard, getRewardIncome } from '@/server/queries/user';
 import { memberHolding, MICRO_DECIMALS, microToBase } from '@/server/offchain/holdings';
 import { memberReturns } from '@/server/returns/service';
 import { usdFixed } from '@/server/referrals/program-math';
-import { Badge, Card, CardHeader, EmptyState, Mono, Table, Td } from '@/components/ui/primitives';
+import { Badge, Card, CardHeader, EmptyState, Mono, Notice, Table, Td } from '@/components/ui/primitives';
 import { Money } from '@/components/ui/money';
 import { Stat } from '@/components/app/stat';
 import { pct, Progress, RewardsHeader, share, Usd } from '@/components/app/rewards-parts';
@@ -61,6 +61,14 @@ export default async function MatchingPage() {
   return (
     <>
       <RewardsHeader title="Matching bonus" />
+
+      {!program.matching.enabled ? (
+        <div className="mb-6">
+          <Notice tone="warn" title="Matching income is currently paused">
+            New matching bonus generation is paused for now. Any existing matching balance stays safe and can still be transferred to compounding or withdrawal once it reaches 20 USDT.
+          </Notice>
+        </div>
+      ) : null}
 
       <div className="grid gap-6 md:grid-cols-3">
         <Stat label="Left team" value={v.leftCount} sub={<>Volume <Usd value={v.left} /></>} />
@@ -150,7 +158,7 @@ export default async function MatchingPage() {
             ))}
           </Table>
           <p className="mt-3 text-xs text-fg-muted">
-            Status: {program.matching.enabled ? <Badge tone="success">Paying</Badge> : <Badge tone="neutral">Information only</Badge>}
+            Status: {program.matching.enabled ? <Badge tone="success">Paying</Badge> : <Badge tone="warn">Paused</Badge>}
           </p>
         </Card>
       </div>
@@ -174,7 +182,11 @@ export default async function MatchingPage() {
       <Card className="mt-6">
         <CardHeader
           title={`Matching rewards (${matching.count})`}
-          subtitle="Automatically calculated from your team's earnings and added to your balance and transaction history without needing to claim."
+          subtitle={
+            program.matching.enabled
+              ? "Automatically calculated from your team's earnings and added to your balance and transaction history without needing to claim."
+              : 'New matching rewards are currently paused. Previously recorded rewards remain in your history below.'
+          }
         />
         <Table pageSize={10} noun="rewards" head={['Recorded', 'Level', 'From', 'Amount', 'Status', 'Credited']} empty={rewards.length ? null : <EmptyState title="No matching rewards yet" />}>
           {rewards.map((r) => {

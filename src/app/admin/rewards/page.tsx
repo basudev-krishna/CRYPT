@@ -53,7 +53,7 @@ export default async function RewardTreasuryPage() {
       <div className="grid gap-6 md:grid-cols-4">
         <Stat label="Rewards to review" value={pending} emphasis={pending > 0} />
         <Stat label="Approved, held" value={held} sub="Waiting for funding or an active account" />
-        <Stat label="Matching payouts" value={p.matching.enabled ? 'On' : 'Off'} sub={program.version ? `Policy v${program.version}` : 'Not configured: provisional defaults'} />
+        <Stat label="Matching payouts" value={p.matching.enabled ? 'On' : 'Paused'} sub={program.version ? `Policy v${program.version}` : 'Not configured: provisional defaults'} />
         <Stat label="Rank rewards" value={p.ranks.rewards_enabled ? 'On' : 'Off'} sub={`Sign-up placement: ${p.placement_mode === 'outer' ? 'down the chosen side' : 'directly under sponsor only'}`} />
       </div>
 

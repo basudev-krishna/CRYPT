@@ -118,7 +118,7 @@ export function ProgramPolicyForm({ initial, tokens }: { initial: ProgramFormVal
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Matching payouts" htmlFor="pp-match">
           <Select id="pp-match" value={matchOn} onChange={(e) => setMatchOn(e.target.value)}>
-            <option value="false">Off (information only)</option>
+            <option value="false">Paused (off)</option>
             <option value="true">On</option>
           </Select>
         </Field>
