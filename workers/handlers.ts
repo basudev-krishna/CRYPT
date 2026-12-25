@@ -45,9 +45,8 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
     /** Scan a network, then fan out confirmation/credit work for open deposits. */
     async chainIngest({ networkId }: JobPayloads['chain.ingest']) {
       const adapter = await adapterFor(networkId, pool);
-      // Big chunks and a time budget, so a scanner that fell behind catches up
-      // within one pass (it must fit in the inline sync's request time).
-      await ingestNetwork(pool, adapter, { maxBlocks: 50_000n, timeBudgetMs: 90_000 });
+      const timeBudgetMs = env.JOBS_MODE === 'inline' ? 35_000 : 90_000;
+      await ingestNetwork(pool, adapter, { maxBlocks: 50_000n, timeBudgetMs });
       const open = await many<{ id: string; status: string }>(
         pool,
         "select id, status from public.deposits where network_id = $1 and status in ('detected', 'confirming', 'confirmed') limit 500",
@@ -97,7 +96,8 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
      */
     async referralRewards() {
       await withTransaction(pool, (db) => detectReferralRewards(db));
-      while ((await withTransaction(pool, (db) => detectMatchingRewards(db))) > 0);
+      const matchingDeadline = Date.now() + 60_000;
+      while ((await withTransaction(pool, (db) => detectMatchingRewards(db, 50))) > 0 && Date.now() < matchingDeadline);
       await withTransaction(pool, (db) => evaluateRanks(db));
       for (const id of await listApprovedReferralRewardIds(pool)) {
         await withTransaction(pool, (db) => postReferralReward(db, id, serviceActor('referral-rewards')));
@@ -120,7 +120,8 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
       for (const id of await listPendingSubscriptionIds(pool, 'pending')) await withTransaction(pool, (db) => openSubscription(db, id, actor));
       for (const id of await listAccruingSubscriptionIds(pool)) await withTransaction(pool, (db) => accrueSubscription(db, id, actor));
       for (const id of await listPendingSubscriptionIds(pool, 'redeem_requested')) await withTransaction(pool, (db) => redeemSubscription(db, id, actor));
-      while ((await withTransaction(pool, (db) => matureAccruals(db, actor))) > 0);
+      const matureDeadline = Date.now() + 90_000;
+      while ((await withTransaction(pool, (db) => matureAccruals(db, actor, new Date(), 25))) > 0 && Date.now() < matureDeadline);
       await withTransaction(pool, (db) => recordFundingReceipts(db, actor));
       for (const tokenId of await listReturnTokenIds(pool)) await withTransaction(pool, (db) => settlePayables(db, tokenId, actor));
       for (const id of await listPendingOfflinePaymentIds(pool)) await withTransaction(pool, (db) => postOfflinePayment(db, id, actor));
@@ -195,6 +196,7 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
     /** Periodic fan-out (the scheduler). Uses singleton keys so overlapping ticks don't pile up. */
     async tick(kind: 'fast' | 'medium' | 'slow') {
       if (kind === 'fast') {
+        await enqueue('referral.rewards', {}, { singletonKey: 'referral-rewards' });
         for (const n of await listNetworks(pool)) {
           if (n.status === 'active') await enqueue('chain.ingest', { networkId: n.id }, { singletonKey: `ingest:${n.id}` });
         }
@@ -205,7 +207,6 @@ export function createHandlers(pool: pg.Pool, enqueue: Enqueue, env: NodeJS.Proc
         for (const id of await listPendingCorrectionIds(pool)) await enqueue('correction.post', { correctionId: id }, { singletonKey: `correction:${id}` });
         for (const id of await listPendingAdjustmentIds(pool)) await enqueue('adjustment.post', { adjustmentId: id }, { singletonKey: `adjustment:${id}` });
         for (const id of await listPendingOperatorWithdrawalIds(pool)) await enqueue('operator_withdrawal.post', { id }, { singletonKey: `operator-withdrawal:${id}` });
-        await enqueue('referral.rewards', {}, { singletonKey: 'referral-rewards' });
         await enqueue('notifications.dispatch', {}, { singletonKey: 'notifications' });
         await enqueue('ops.maintenance', {}, { singletonKey: 'maintenance' });
       } else if (kind === 'medium') {

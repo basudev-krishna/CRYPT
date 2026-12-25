@@ -407,29 +407,41 @@ export async function accrueSubscription(db: Db, subscriptionId: string, actor: 
   return dates.length;
 }
 
-/** Subscriptions that may still have days to accrue. */
-export async function listAccruingSubscriptionIds(db: Db): Promise<string[]> {
+/** Subscriptions that may still have days up to `now` (UTC) to accrue. */
+export async function listAccruingSubscriptionIds(db: Db, now: Date = new Date()): Promise<string[]> {
+  const today = utcDate(now);
   const rows = await many<{ id: string }>(
     db,
     `select s.id from public.plan_subscriptions s
       where s.status in ('active', 'redeem_requested', 'redeemed') and s.accrual_start_date is not null
-        and (s.accrual_end_date is null
-             or coalesce((select max(a.accrual_date) from public.return_accruals a where a.subscription_id = s.id), s.accrual_start_date - 1) < s.accrual_end_date - 1)
+        and coalesce((select max(a.accrual_date) from public.return_accruals a where a.subscription_id = s.id), s.accrual_start_date - 1)
+            < least($1::date, coalesce(s.accrual_end_date - 1, $1::date))
       order by s.activated_at limit 1000`,
+    [today],
   );
   return rows.map((r) => r.id);
 }
 
 /** Move accruals whose payable date has come from accrued to payable. Returns how many moved. */
-export async function matureAccruals(db: Db, actor: Actor, now: Date = new Date(), limit = 500): Promise<number> {
+export async function matureAccruals(db: Db, actor: Actor, now: Date = new Date(), limit = 25): Promise<number> {
   const due = await many<{ id: string; user_id: string; token_id: number; amount_base: string; accrual_date: string }>(
     db,
     `select id, user_id, token_id, amount_base::text, to_char(accrual_date, 'YYYY-MM-DD') as accrual_date from public.return_accruals
       where status = 'accrued' and payable_on <= $1::date order by payable_on, accrual_date, id limit $2 for update skip locked`,
     [utcDate(now), limit],
   );
+  const accountCache = new Map<string, { accruedId: string; payableId: string }>();
   for (const a of due) {
     const tokenId = Number(a.token_id);
+    const cacheKey = `${a.user_id}:${tokenId}`;
+    let accts = accountCache.get(cacheKey);
+    if (!accts) {
+      accts = {
+        accruedId: await ensureAccount(db, 'return_accrued', tokenId, { userId: a.user_id }),
+        payableId: await ensureAccount(db, 'return_payable', tokenId, { userId: a.user_id }),
+      };
+      accountCache.set(cacheKey, accts);
+    }
     const entryId = await postEntry(db, {
       idempotencyKey: `return_accrual:${a.id}:payable`,
       eventType: 'return_payable',
@@ -437,7 +449,7 @@ export async function matureAccruals(db: Db, actor: Actor, now: Date = new Date(
       sourceId: String(a.id),
       description: `Daily return for ${a.accrual_date} is now due (awaiting revenue funding)`,
       postedBy: postedBy(actor),
-      lines: transfer(await ensureAccount(db, 'return_accrued', tokenId, { userId: a.user_id }), await ensureAccount(db, 'return_payable', tokenId, { userId: a.user_id }), parseBase(a.amount_base)),
+      lines: transfer(accts.accruedId, accts.payableId, parseBase(a.amount_base)),
     });
     await db.query("update public.return_accruals set status = 'payable', payable_entry_id = $2, payable_at = now() where id = $1", [a.id, entryId]);
   }

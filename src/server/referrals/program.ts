@@ -189,7 +189,7 @@ export const MATCHING_EARNINGS_SOURCES_SQL = `
  * Each earning is processed once (matching_sources) under the policy current then;
  * members who are not eligible at that moment get nothing for it. Idempotent: unique per earning and level.
  */
-export async function detectMatchingRewards(db: Db): Promise<number> {
+export async function detectMatchingRewards(db: Db, limit = 50): Promise<number> {
   const policy = await programPolicy(db);
   if (!policy?.params.matching.enabled) return 0;
   const program = policy.params;
@@ -199,19 +199,36 @@ export async function detectMatchingRewards(db: Db): Promise<number> {
       where r.amount_base > 0 and r.posted_at >= $1::timestamptz
         and not exists (select 1 from public.matching_sources s where s.entry_id = r.entry_id)
         and not ${reversedSql('r.entry_id')}
-      order by r.entry_id limit 200`,
-    [program.program_start],
+      order by r.entry_id limit $2`,
+    [program.program_start, limit],
   );
+  if (sources.length === 0) return 0;
+
+  const depth = Math.min(program.matching.levels.length, MAX_LEVELS);
+  const uplineCache = new Map<string, Array<{ level: number; user_id: string }>>();
+  const allUplineIds = new Set<string>();
+  for (const s of sources) {
+    let up = uplineCache.get(s.user_id);
+    if (!up) {
+      up = await upline(db, s.user_id, program.matching.tree, depth);
+      uplineCache.set(s.user_id, up);
+    }
+    for (const u of up) allUplineIds.add(u.user_id);
+  }
+
+  const ids = [...allUplineIds];
+  const [vols, ranks, statuses] = ids.length
+    ? await Promise.all([
+        memberVolumes(db, ids),
+        highestRanks(db, ids, program.ranks.levels),
+        many<{ user_id: string; account_status: string }>(db, 'select user_id, account_status::text from public.user_profiles where user_id = any($1::uuid[])', [ids]),
+      ])
+    : [new Map(), new Map<string, number>(), [] as Array<{ user_id: string; account_status: string }>];
+  const active = new Set(statuses.filter((x) => x.account_status === 'active').map((x) => x.user_id));
+
   let created = 0;
   for (const s of sources) {
-    const up = await upline(db, s.user_id, program.matching.tree, Math.min(program.matching.levels.length, MAX_LEVELS));
-    const ids = up.map((u) => u.user_id);
-    const [vols, ranks, statuses] = await Promise.all([
-      memberVolumes(db, ids),
-      highestRanks(db, ids, program.ranks.levels),
-      many<{ user_id: string; account_status: string }>(db, 'select user_id, account_status::text from public.user_profiles where user_id = any($1::uuid[])', [ids]),
-    ]);
-    const active = new Set(statuses.filter((x) => x.account_status === 'active').map((x) => x.user_id));
+    const up = uplineCache.get(s.user_id) ?? [];
     const lines = planMatching(
       parseBase(s.amount_base),
       program.matching.levels,
