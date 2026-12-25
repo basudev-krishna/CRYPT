@@ -84,7 +84,7 @@ interface Availability {
 /** For useSyncExternalStore: nothing to subscribe to, only server vs client. */
 const noopSubscribe = () => () => {};
 
-const REFERRAL_RE = /^EW-[0-9]{6,}$/;
+const REFERRAL_RE = /^EW-[0-9]{4,}$/;
 
 /** Live availability of each team side under a referral id (null while unknown or invalid); bump `recheck` to ask again. */
 function usePlacement(referralCode: string, recheck: number) {
@@ -288,7 +288,7 @@ export function RegisterForm({ email = '', referralCode = '' }: { email?: string
           <PasswordInput id="confirm" name="confirm" autoComplete="new-password" />
         </Field>
       </div>
-      <Field label="Referral id" htmlFor="referralCode" error={fe.referralCode} hint={fe.referralCode ? undefined : 'Member id of the person who referred you, e.g. EW-000123'}>
+      <Field label="Referral id" htmlFor="referralCode" error={fe.referralCode} hint={fe.referralCode ? undefined : 'Member id of the person who referred you, e.g. EW-5003'}>
         <Input
           id="referralCode"
           name="referralCode"

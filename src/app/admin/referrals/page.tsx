@@ -45,7 +45,7 @@ export default async function AdminReferralsPage({ searchParams }: { searchParam
   const db = webDb();
   const { root } = await searchParams;
   const rootCode = root?.trim().toUpperCase().slice(0, 16) ?? '';
-  const rootMember = /^EW-[0-9]{6,}$/.test(rootCode)
+  const rootMember = /^EW-[0-9]{4,}$/.test(rootCode)
     ? await maybeOne<{ user_id: string }>(db, 'select user_id from public.user_profiles where member_code = $1', [rootCode])
     : null;
   const tree = rootMember ? await teamTree(db, rootMember.user_id, 5) : null;
@@ -178,7 +178,7 @@ export default async function AdminReferralsPage({ searchParams }: { searchParam
         <CardHeader title="Team tree" subtitle="Left/right positions are set per member on their user page. Click a member to manage them." />
         <form className="mb-4 flex max-w-md gap-2">
           <label htmlFor="root" className="sr-only">Member id</label>
-          <Input id="root" name="root" defaultValue={rootCode} placeholder="Show the team under EW-000123" />
+          <Input id="root" name="root" defaultValue={rootCode} placeholder="Show the team under EW-5003" />
           <Button type="submit" variant="secondary" className="h-9 px-3 text-xs">Show</Button>
         </form>
         {tree ? (

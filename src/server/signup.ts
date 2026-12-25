@@ -46,7 +46,7 @@ export const registerSchema = z.object({
     .trim()
     .toUpperCase()
     .min(1, 'Enter the referral id of the person who referred you')
-    .regex(/^EW-[0-9]{6,}$/, 'Referral ids look like EW-000123'),
+    .regex(/^EW-[0-9]{4,}$/, 'Referral ids look like EW-5003 or EW-000123'),
   /** Team position under the sponsor. */
   teamSide: z.enum(['left', 'right'], { error: 'Choose the left or right team' }),
 });

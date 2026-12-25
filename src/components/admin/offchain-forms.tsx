@@ -111,12 +111,12 @@ export function LinkHolderForm({ holderId }: { holderId: string }) {
   return (
     <div className="space-y-3">
       <Field label="Their member id" htmlFor="link-code" hint="Linking is permanent. They will then see this balance and its history.">
-        <Input id="link-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="EW-000123" autoCapitalize="characters" maxLength={12} />
+        <Input id="link-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="EW-5003" autoCapitalize="characters" maxLength={12} />
       </Field>
       <Button
         className="h-8 px-3 text-xs"
         variant="secondary"
-        disabled={busy || !/^EW-[0-9]{6,}$/i.test(code.trim())}
+        disabled={busy || !/^EW-[0-9]{4,}$/i.test(code.trim())}
         onClick={() => window.confirm(`Link this record to ${code.trim().toUpperCase()}? This cannot be undone.`) && run(`/api/admin/offchain/holders/${holderId}/link`, { memberCode: code }, 'Linked.')}
       >
         {busy ? '…' : 'Link account'}

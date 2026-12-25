@@ -46,7 +46,7 @@ export function InviteForm() {
           <Input id="invite-email" name="email" type="email" required />
         </Field>
         <Field label="Sponsor member id (optional)" htmlFor="invite-sponsor" hint="The existing member who vouches for this person.">
-          <Input id="invite-sponsor" name="sponsor" placeholder="EW-000001" maxLength={20} />
+          <Input id="invite-sponsor" name="sponsor" placeholder="EW-5003" maxLength={20} />
         </Field>
         <Field label="Valid for" htmlFor="invite-days">
           <Select id="invite-days" name="days" defaultValue="14">

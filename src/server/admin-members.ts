@@ -37,7 +37,7 @@ export const adminMemberSchema = registerSchema.extend({
     .trim()
     .toUpperCase()
     .transform((s) => s || null)
-    .pipe(z.string().regex(/^EW-[0-9]{6,}$/, 'Member ids look like EW-000123').nullable())
+    .pipe(z.string().regex(/^EW-[0-9]{4,}$/, 'Member ids look like EW-5003 or EW-000123').nullable())
     .optional()
     .transform((v) => v ?? null),
 });

@@ -24,6 +24,8 @@ describe('registerSchema', () => {
       referralCode: 'EW-000123',
       teamSide: 'right',
     });
+    expect(registerSchema.parse({ ...valid, referralCode: ' ew-5003 ' }).referralCode).toBe('EW-5003');
+    expect(registerSchema.safeParse({ ...valid, referralCode: 'EW-123' }).success).toBe(false);
   });
 
   it('accepts only left or right as the team side', () => {

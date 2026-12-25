@@ -57,7 +57,7 @@ export default async function AdminNetworkPage({ searchParams }: { searchParams:
         <form className="mb-4 flex flex-wrap items-end gap-2">
           <div>
             <label htmlFor="focus" className="sr-only">Member id</label>
-            <Input id="focus" name="focus" defaultValue={focusCode} placeholder="Show one team: EW-000123" className="w-56" />
+            <Input id="focus" name="focus" defaultValue={focusCode} placeholder="Show one team: EW-5003" className="w-56" />
           </div>
           <div>
             <label htmlFor="open" className="sr-only">Levels open</label>

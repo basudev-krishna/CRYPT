@@ -5,7 +5,7 @@ import { withWebTransaction } from '@/server/db';
 import { correctSponsor } from '@/server/referrals/network';
 
 const schema = z.object({
-  sponsorMemberCode: z.string().trim().regex(/^EW-[0-9]{6,}$/i, 'Member ids look like EW-000123').nullable(),
+  sponsorMemberCode: z.string().trim().regex(/^EW-[0-9]{4,}$/i, 'Member ids look like EW-5003 or EW-000123').nullable(),
   reason: z.string().trim().min(10).max(1000),
 });
 

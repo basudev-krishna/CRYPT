@@ -6,7 +6,7 @@ import { setPlacement } from '@/server/referrals/network';
 import { enqueue } from '@/server/jobs/web-queue';
 
 const schema = z.object({
-  parentMemberCode: z.string().trim().regex(/^EW-[0-9]{6,}$/i, 'Member ids look like EW-000123'),
+  parentMemberCode: z.string().trim().regex(/^EW-[0-9]{4,}$/i, 'Member ids look like EW-5003 or EW-000123'),
   side: z.enum(['left', 'right']),
   reason: z.string().trim().min(10).max(1000),
 });
